@@ -22,16 +22,17 @@ public sealed partial class MainWindow : Window
     readonly VideoView _video;
     readonly SeekBar _seek = new();
     readonly Border _top, _bar, _side, _hover, _sheetBox;
-    readonly Panel _root, _idle, _sheet;
+    readonly Panel _root, _idle, _sheet, _stage;
     readonly StackPanel _toasts = new() { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
     readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     readonly TextBlock _time = Ui.Text("0:00", "num"), _dur = Ui.Text("0:00", "num", "muted"), _hoverText = Ui.Text("", "num"), _count = Ui.Text("", "muted");
     readonly Image _hoverImg = new() { Width = 208, Height = 117, Stretch = Stretch.Uniform };
-    readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _downBtn, _pinBtn;
+    readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _downBtn, _pinBtn, _updBtn, _gearBtn;
     readonly Slider _vol = new() { Minimum = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center, Focusable = false };
     readonly ListBox _items = new() { SelectionMode = SelectionMode.Multiple };
     readonly TextBox _filter = new() { PlaceholderText = "Filter playlist" };
     readonly StackPanel _recent = new() { Spacing = 2 };
+    readonly StackPanel _timeBox;
     readonly ToastMark _mark = new() { Width = 116, Height = 116 };
     readonly ProgressBar _busy = new() { IsIndeterminate = true, Width = 160, IsVisible = false, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(100) }, _saver = new() { Interval = TimeSpan.FromMilliseconds(600) };
@@ -52,14 +53,14 @@ public sealed partial class MainWindow : Window
         DragDrop.SetAllowDrop(this, true);
 
         _video = new VideoView(P.Mpv);
-        _play = Ui.Icon(Icons.Play, "Play or pause", () => Do("play"), 22).Cls("accent", "play");
+        _play = Ui.Icon(Icons.Play, "Play or pause", () => Do("play"), 26).Cls("play");
         _volBtn = Ui.Icon(Icons.Vol, "Mute", () => Do("mute"));
         _fullBtn = Ui.Icon(Icons.Full, "Full screen", () => Do("fullscreen"));
         _loopBtn = Ui.Icon(Icons.Loop, "Loop", () => Do("loop"));
         _shufBtn = Ui.Icon(Icons.Shuffle, "Shuffle", () => Do("shuffle"));
         _ccBtn = Ui.Icon(Icons.Cc, "Subtitles", () => { }); Drop(_ccBtn, SubsMenu);
         _audBtn = Ui.Icon(Icons.Audio, "Audio", () => { }); Drop(_audBtn, AudioMenu);
-        _spdBtn = Ui.Icon(Icons.Play, "Speed", () => { }).Cls("wide"); _spdBtn.Content = "1x"; Drop(_spdBtn, SpeedMenu);
+        _spdBtn = Ui.Icon(Icons.Play, "Speed and sleep timer", () => { }).Cls("wide"); _spdBtn.Content = "1x"; Drop(_spdBtn, SpeedMenu);
         _shotBtn = Ui.Icon(Icons.Camera, "Take screenshot", () => Do("screenshot"));
         _backBtn = Ui.Icon(Icons.Back, "Skip back", () => Do("back"));
         _fwdBtn = Ui.Icon(Icons.Fwd, "Skip forward", () => Do("forward"));
@@ -70,9 +71,11 @@ public sealed partial class MainWindow : Window
         _vol.ValueChanged += (_, e) => { if (Math.Abs(S.Volume - e.NewValue) > .4) SetVolume(e.NewValue, false); };
         Avalonia.Automation.AutomationProperties.SetName(_vol, "Volume");
 
+        _updBtn = Ui.Btn("", UpdateNow, true); _updBtn.IsVisible = false; _updBtn.Padding = new(10, 3); _updBtn.Margin = new(0, 4, 8, 0); _updBtn.FontSize = 12.5;
+
         // Title strip
         Button Cap(string i, string tip, Action a, string? cls = null) { var b = Ui.Icon(i, tip, a, 13).Cls("caption"); if (cls != null) b.Classes.Add(cls); ToolTip.SetPlacement(b, PlacementMode.Bottom); return b; }
-        var caps = Ui.Line(0, _pinBtn.Cls("caption"), Cap(Icons.Gear, "Settings", () => Do("settings")), Cap(Icons.Min, "Minimize", () => WindowState = WindowState.Minimized),
+        var caps = Ui.Line(0, _updBtn, _pinBtn.Cls("caption"), _gearBtn = Cap(Icons.Gear, "Settings", () => Do("settings")), Cap(Icons.Min, "Minimize", MinimizeOrTray),
             Cap(Icons.Max, "Maximize", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized), Cap(Icons.Close, "Close", Close, "close"));
         caps.VerticalAlignment = VerticalAlignment.Top;
         var tg = new Grid { ColumnDefinitions = new("Auto,*,Auto"), Children = { new ToastMark { Width = 18, Height = 18, Margin = new(14, 0, 10, 0), IsHitTestVisible = false }, _title.At(1), caps.At(2) } };
@@ -82,12 +85,12 @@ public sealed partial class MainWindow : Window
         // Transport bar
         _dur.Cursor = new Cursor(StandardCursorType.Hand);
         _dur.PointerPressed += (_, e) => { S.ShowRemaining = !S.ShowRemaining; Save(); e.Handled = true; };
-        var left = Ui.Line(2, Ui.Icon(Icons.Prev, "Previous", () => Do("previous")), _backBtn, _play, _fwdBtn, Ui.Icon(Icons.Next, "Next", () => Do("next")), _volBtn, _vol,
-            Ui.Line(5, _time, Ui.Text("/", "muted"), _dur));
-        ((Control)left.Children[^1]).Margin = new(12, 0, 0, 0); _play.Margin = new(6, 0);
-        var right = Ui.Line(2, _spdBtn, _shufBtn, _loopBtn, _ccBtn, _audBtn, _shotBtn, _addonBtn, _downBtn, _listBtn, _fullBtn);
-        right.HorizontalAlignment = HorizontalAlignment.Right;
-        var ctl = new Grid { ColumnDefinitions = new("Auto,*"), Children = { left, right.At(1) } };
+        // Standard player order: sound and time on the left, playback dead centre, everything else on the right.
+        _timeBox = Ui.Line(5, _time, Ui.Text("/", "muted"), _dur); _timeBox.Margin = new(10, 0, 0, 0);
+        var left = Ui.Line(2, _volBtn, _vol, _timeBox);
+        var mid2 = Ui.Line(4, _shufBtn, Ui.Icon(Icons.Prev, "Previous", () => Do("previous")), _backBtn, _play, _fwdBtn, Ui.Icon(Icons.Next, "Next", () => Do("next")), _loopBtn);
+        var right = Ui.Line(2, _ccBtn, _audBtn, _spdBtn, _shotBtn, _addonBtn, _downBtn, _listBtn, _fullBtn); right.HorizontalAlignment = HorizontalAlignment.Right;
+        var ctl = new Grid { ColumnDefinitions = new("*,Auto,*"), Children = { left, mid2.At(1), right.At(2) } };
         _bar = new Border { Child = Ui.Stack(4, _seek, ctl), VerticalAlignment = VerticalAlignment.Bottom };
         _bar.PointerPressed += (_, e) => e.Handled = true;
 
@@ -122,13 +125,15 @@ public sealed partial class MainWindow : Window
         _sheet = new Panel { Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), Children = { _sheetBox } };
         _sheet.PointerPressed += (_, e) => { CloseSheet(); e.Handled = true; };
 
-        _root = new Panel { Children = { _video, _idle, _busy, _bar, _hover, _toasts, _side, _sheet, _top } };
+        // The video paints outside Avalonia's own drawing, so it can't be clicked by itself. This panel takes its clicks.
+        _stage = new Panel { Background = Brushes.Transparent, Children = { _video } };
+        _root = new Panel { Children = { _stage, _idle, _busy, _bar, _hover, _toasts, _side, _sheet, _top } };
         Content = new LayoutTransformControl { Child = _root };
         Fx.On = false; Fx.Show(_side, false, "translateX(60px)"); Fx.Show(_sheet, false, "translateY(24px)"); Fx.Show(_top, true, "translateY(-24px)"); Fx.Show(_bar, true, "translateY(40px)"); Fx.Show(_idle, true);
 
         Wire(); BuildActions(); ApplyLook(); FillRecent();
         List.Items.CollectionChanged += (_, _) => { _listVersion++; UpdateCount(); };
-        UpdateCount();
+        UpdateCount(); Place();
     }
 
     Control ItemView(MediaItem m)
@@ -188,6 +193,10 @@ public sealed partial class MainWindow : Window
     {
         var p = Ui.Stack(1, Head("Speed"));
         foreach (var v in new[] { .25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 3 }) p.Children.Add(Ui.Row(v == 1 ? "Normal" : v + "x", Math.Abs(S.Speed - v) < .01, () => { SetSpeed(v); f.Hide(); }));
+        p.Children.Add(Head("Sleep timer: " + SleepText));
+        if (SleepText != "off") p.Children.Add(Ui.Row("Turn off", false, () => { SetSleep(0); f.Hide(); }));
+        foreach (var m in new[] { 15, 30, 60, 90 }) p.Children.Add(Ui.Row($"Pause in {m} minutes", false, () => { SetSleep(m); f.Hide(); }));
+        p.Children.Add(Ui.Row("Stop after this file", _sleepAtEnd, () => { SetSleep(0, true); f.Hide(); }));
         return p;
     }
 
@@ -235,19 +244,26 @@ public sealed partial class MainWindow : Window
         _toasts.VerticalAlignment = S.ToastSide == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom; _toasts.Margin = S.ToastSide == "top" ? new(20, 56, 20, 0) : new(20, 0, 20, 126);
         _seek.Style2 = S.SeekStyle; _seek.InvalidateVisual();
         ((LayoutTransformControl)Content!).LayoutTransform = Math.Abs(S.UiScale - 1) < .01 ? null : new ScaleTransform(S.UiScale, S.UiScale);
-        Topmost = S.OnTop; _pinBtn.Classes.Set("on", S.OnTop);
+        Topmost = S.OnTop || _mini; _pinBtn.Classes.Set("on", S.OnTop);
         _vol.Maximum = Math.Max(100, S.VolumeMax); _vol.Value = S.Volume;
         _tick.Interval = TimeSpan.FromMilliseconds(S.Quality == "potato" ? 250 : 100);
-        Reflow();
+        // On the bar the accent means progress or "on", so the volume slider stays in the text colour.
+        var ink = new SolidColorBrush(Color.Parse(Themes.Current.Text));
+        foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" }) _vol.Resources[k] = ink;
+        FrameColour(); Reflow();
     }
 
     /// <summary>Drops the least important buttons first as the window narrows.</summary>
     void Reflow()
     {
         double w = Bounds.Width / Math.Max(.5, S.UiScale); if (w < 1) w = S.WinW; if (S.BarLayout == "floating") w = Math.Min(w - 70, 900);
-        _backBtn.IsVisible = _fwdBtn.IsVisible = S.ShowSkip && w > 620;
-        _spdBtn.IsVisible = S.ShowSpeed && w > 790; _shotBtn.IsVisible = S.ShowShot && w > 860; _downBtn.IsVisible = w > 730;
-        _shufBtn.IsVisible = w > 820; _loopBtn.IsVisible = w > 700; _addonBtn.IsVisible = w > 680; _vol.IsVisible = w > 660; _audBtn.IsVisible = w > 520;
+        // Both sides get the same room, so the play button never leaves the middle.
+        _backBtn.IsVisible = _fwdBtn.IsVisible = S.ShowSkip && w > 560; _shufBtn.IsVisible = _loopBtn.IsVisible = w > 700;
+        double room = (w - 40 - 152 - (_backBtn.IsVisible ? 88 : 0) - (_shufBtn.IsVisible ? 88 : 0)) / 2, l = room, r = room;
+        void Fit(ref double left, Control c, double need, bool want = true) { c.IsVisible = want && left >= need; if (c.IsVisible) left -= need; }
+        Fit(ref l, _timeBox, _time.Text?.Length > 5 || _dur.Text?.Length > 5 ? 142 : 100); Fit(ref l, _volBtn, 42); Fit(ref l, _vol, 100);
+        Fit(ref r, _fullBtn, 40); Fit(ref r, _listBtn, 42); Fit(ref r, _ccBtn, 42); Fit(ref r, _audBtn, 42); Fit(ref r, _spdBtn, 50, S.ShowSpeed); Fit(ref r, _downBtn, 42); Fit(ref r, _addonBtn, 42); Fit(ref r, _shotBtn, 42, S.ShowShot);
+        _pinBtn.IsVisible = _gearBtn.IsVisible = !_mini;
         _side.Width = Math.Min(360, Math.Max(260, w - 24));
         _recent.IsVisible = _recent.Children.Count > 0 && Bounds.Height > 560 && w > 480;
     }

@@ -53,7 +53,8 @@ public sealed partial class MainWindow
         A("remote", "Phone remote", "F3", () => ShowSettings("Phone remote"));
         A("ontop", "Keep on top", "T", () => { S.OnTop = !S.OnTop; Save(); Toast(S.OnTop ? "Staying on top" : "No longer on top"); });
         A("info", "File details", "I", Info);
-        A("quit", "Quit", "Ctrl+Q", Close);
+        A("mini", "Mini player", "Ctrl+M", ToggleMini); A("tray", "Hide to tray", "Ctrl+Shift+M", HideToTray);
+        A("quit", "Quit", "Ctrl+Q", Quit);
         Rekey();
     }
 
@@ -74,29 +75,36 @@ public sealed partial class MainWindow
         _saver.Tick += (_, _) => { _saver.Stop(); S.Save(); };
         AddHandler(PointerMovedEvent, (_, e) => { var p = e.GetPosition(this); if (Math.Abs(p.X - _lastPos.X) + Math.Abs(p.Y - _lastPos.Y) < 2) return; _lastPos = p; _lastMove = Environment.TickCount64; Controls(true); MaybeDrag(e); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         PointerExited += (_, _) => _lastMove = Math.Min(_lastMove, Environment.TickCount64 - (long)(S.HideDelay * 1000) + 500);
-        foreach (var v in new Control[] { _video, _idle }) { v.PointerPressed += Press; v.PointerReleased += Release; }
+        foreach (var v in new Control[] { _stage, _idle }) { v.PointerPressed += Press; v.PointerReleased += Release; }
         AddHandler(PointerWheelChangedEvent, Wheel);
         AddHandler(KeyDownEvent, Keys, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(DragDrop.DropEvent, (_, e) => { var f = e.DataTransfer.TryGetFiles()?.Select(x => x.TryGetLocalPath()).OfType<string>().ToList(); if (f is { Count: > 0 }) Open(f); else if (e.DataTransfer.TryGetText() is { } t) Open([t]); });
-        SizeChanged += (_, _) => { Reflow(); if (WindowState == WindowState.Normal && Bounds.Width > 100) (S.WinW, S.WinH) = (Bounds.Width, Bounds.Height); };
+        SizeChanged += (_, _) => { Reflow(); if (WindowState == WindowState.Normal && !_mini && Bounds.Width > 100) (S.WinW, S.WinH) = (Bounds.Width, Bounds.Height); };
         PropertyChanged += (_, e) =>
         {
             if (e.Property != WindowStateProperty) return;
             if (WindowState == WindowState.Minimized && S.PauseOnMinimize) P.Pause(true);
+            if (WindowState == WindowState.Minimized && _opened && !_hidden) { if (e.OldValue is WindowState was) _shownAs = was; if (S.MinToTray) Dispatcher.UIThread.Post(HideToTray); }
             bool full = WindowState == WindowState.FullScreen; _fullBtn.Content = Icons.Of(full ? Icons.Unfull : Icons.Full);
         };
         Themes.Changed += () => _seek.InvalidateVisual();
         Opened += (_, _) =>
         {
+            if (_opened) return;
             _mark.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse("translateY(0px)");
-            StartRemote(); _ = Program.Listen(f => Dispatcher.UIThread.Post(() => { if (f.Length > 0) Open(f); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }));
-            if (S.StartFullscreen) ToggleFull();
+            StartRemote(); _ = Program.Listen(f => Dispatcher.UIThread.Post(() => { ShowWindow(); if (f.Length > 0) Open(f); }));
+            if (S.StartFullscreen && !Program.StartHidden) ToggleFull();
+            FirstOpen();
 #if TESTHOOK
             StartHook();
 #endif
         };
         _video.Ready += () => Dispatcher.UIThread.Post(() => { if (Program.Args.Length > 0) { var a = Program.Args; Program.Args = []; Open(a); } });
-        Closing += (_, _) => { NotePos(); S.Save(); _remote?.Dispose(); _caps.Dispose(); _thumbs.Dispose(); _tick.Stop(); };
+        Closing += (_, e) =>
+        {
+            if (!_quit && S.CloseToTray && e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; HideToTray(); return; }
+            NotePos(); SaveShell(); S.Save(); _remote?.Dispose(); _caps.Dispose(); _thumbs.Dispose(); _tick.Stop();
+        };
         Closed += (_, _) => { P.Dispose(); Tor.Close(); };
     }
 
@@ -105,7 +113,7 @@ public sealed partial class MainWindow
     {
         P.Apply(S); P.Mpv.Set("speed", S.Speed);
         if (look) { Themes.Apply(S); ApplyLook(); }
-        LiftSubs(); Refresh(); _saver.Stop(); _saver.Start();
+        UpdateTray(); LiftSubs(); Refresh(); _saver.Stop(); _saver.Start();
     }
 
     // Opening
@@ -169,6 +177,7 @@ public sealed partial class MainWindow
     {
         _loadingFile = false; _errors = 0;
         if (_pendingStart > 0) Toast("Picking up at " + Ui.Time(_pendingStart));
+        _time.Text = Ui.Time(P.Time); _dur.Text = Ui.Time(P.Duration); Reflow();
         _seek.Chapters = P.Chapters(); Refresh(); LiftSubs(); _lastMove = Environment.TickCount64;
         var tr = P.Tracks();
         if (S.Visualizer != "off" && !tr.Any(t => t.Type == "video") && tr.Any(t => t.Type == "audio")) P.Visualize(S.Visualizer);
@@ -188,8 +197,9 @@ public sealed partial class MainWindow
         }
         if (r != EndReason.Eof) { if (!_loadingFile) Refresh(); return; }
         if (List.Current is { } c && S.RememberHistory) History.Note(c.Path, c.Title, 0, P.Duration);
+        if (_sleepAtEnd) { _sleepAtEnd = false; Refresh(); return; }
         if ((S.AutoNext || S.Loop == "one") && List.Next(S.Shuffle, S.Loop, true) is { } m) { Play(m); return; }
-        if (S.EndAction == "close") Close(); else { if (WindowState == WindowState.FullScreen) ToggleFull(); Refresh(); }
+        if (S.EndAction == "close") Quit(); else { if (WindowState == WindowState.FullScreen) ToggleFull(); Refresh(); }
     }
 
     void NotePos()
@@ -241,7 +251,7 @@ public sealed partial class MainWindow
     void Skip(double d) { if (P.Idle) return; P.SeekBy(d); Pop((d < 0 ? "Back " : "Forward ") + Math.Abs(d) + " s"); }
     public void SetVolume(double v, bool toast = true) { S.Volume = Math.Clamp(Math.Round(v), 0, S.VolumeMax); if (S.Volume > 0) S.Mute = false; _vol.Value = S.Volume; Save(); if (toast) Toast($"Volume {S.Volume:0}%"); }
     void SetSpeed(double v) { S.Speed = Math.Clamp(Math.Round(v, 2), .1, 8); Save(); Toast($"Speed {S.Speed:0.##}x"); }
-    void ToggleFull() { if (WindowState == WindowState.FullScreen) WindowState = _before; else { _before = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState; WindowState = WindowState.FullScreen; } }
+    void ToggleFull() { if (_mini) { ToggleMini(); return; } if (WindowState == WindowState.FullScreen) WindowState = _before; else { _before = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState; WindowState = WindowState.FullScreen; } }
 
     void Shot()
     {
@@ -348,15 +358,22 @@ public sealed partial class MainWindow
         e.Handled = true;
     }
 
-    void Press(object? _, PointerPressedEventArgs e)
+    void Press(object? sender, PointerPressedEventArgs e)
     {
         var p = e.GetCurrentPoint(this).Properties; Focus();
         if (p.IsMiddleButtonPressed && S.MiddleClick != "off") { Do(S.MiddleClick); return; }
         if (!p.IsLeftButtonPressed) return;
-        if (e.ClickCount == 2) { _clickVer++; _pressed = false; if (S.DoubleClick != "off") Do(S.DoubleClick); return; }
-        _press = e.GetPosition(this); _pressed = true; _dragged = false; _pressArgs = e;
+#if TESTHOOK
+        Console.WriteLine($"press n={e.ClickCount} t={e.Timestamp % 100000} acted={_clickActed}");
+#endif
+        if (e.ClickCount == 2)
+        {
+            // A slow double click has already paused by now, so put that back.
+            _clickVer++; _pressed = false; if (_clickActed && sender == _stage) Do("play"); _clickActed = false;
+            if (S.DoubleClick != "off") Do(S.DoubleClick); return; }
+        _press = e.GetPosition(this); _pressed = true; _dragged = false; _pressArgs = e; _clickActed = false;
     }
-    PointerPressedEventArgs? _pressArgs;
+    PointerPressedEventArgs? _pressArgs; bool _clickActed;
 
     void MaybeDrag(PointerEventArgs e)
     {
@@ -368,9 +385,9 @@ public sealed partial class MainWindow
     void Release(object? sender, PointerReleasedEventArgs e)
     {
         if (!_pressed) return; _pressed = false;
-        if (sender != _video || S.Click != "pause") return;
+        if (sender != _stage || S.Click != "pause") return;
         // Wait to see whether this becomes a double click before pausing.
-        int v = ++_clickVer; if (S.DoubleClick == "off") Do("play"); else DispatcherTimer.RunOnce(() => { if (v == _clickVer) Do("play"); }, TimeSpan.FromMilliseconds(230));
+        int v = ++_clickVer; if (S.DoubleClick == "off") Do("play"); else DispatcherTimer.RunOnce(() => { if (v == _clickVer) { _clickActed = true; Do("play"); } }, TimeSpan.FromMilliseconds(230));
     }
 
     // Frame of state to screen
@@ -378,7 +395,7 @@ public sealed partial class MainWindow
     void Hover(double? t)
     {
         if (t is not { } x || P.Duration <= 0) { _hover.IsVisible = false; return; }
-        bool pic = S.Thumbnails && P.HasVideo && List.Current is { IsLocal: true };
+        bool pic = S.Thumbnails && !_mini && P.HasVideo && List.Current is { IsLocal: true };
         _hoverImg.IsVisible = pic;
         var ch = _seek.Chapters.LastOrDefault(c => c.Time <= x); _hoverText.Text = Ui.Time(x) + (ch != null && _seek.Chapters.Count > 1 ? "  " + ch.Title : "");
         _hover.IsVisible = true; _hover.Measure(Size.Infinity);
@@ -404,7 +421,7 @@ public sealed partial class MainWindow
     void Tick()
     {
         bool idle = P.Idle && !_loadingFile;
-        if (!idle && WindowState != WindowState.Minimized && Fx.IsShown(_bar))
+        if (!idle && !_hidden && WindowState != WindowState.Minimized && Fx.IsShown(_bar))
         {
             double t = P.Time, d = P.Duration;
             _seek.Position = t; _seek.Duration = d; _seek.Cached = List.Current?.IsLocal == false ? P.CacheTime : 0; _seek.Playing = !P.Paused; _seek.InvalidateVisual();
@@ -413,7 +430,7 @@ public sealed partial class MainWindow
         bool busy = idle || P.Paused || Fx.IsShown(_side) || Fx.IsShown(_sheet) || _bar.IsPointerOver || _top.IsPointerOver || new[] { _ccBtn, _audBtn, _spdBtn }.Any(b => b.Flyout?.IsOpen == true);
         if (!busy && Environment.TickCount64 - _lastMove > S.HideDelay * 1000) Controls(false); else if (busy) Controls(true);
         if (!idle && !P.Paused && (DateTime.UtcNow - _lastNote).TotalSeconds > 15) { _lastNote = DateTime.UtcNow; if (S.RememberHistory && List.Current is { } c && P.Duration > 0 && !_loadingFile) History.Note(c.Path, c.Title, P.Time, P.Duration); }
-        PushRemote();
+        PushRemote(); PushShell(); CheckSleep();
     }
 
     void Refresh()
@@ -422,7 +439,7 @@ public sealed partial class MainWindow
         Fx.Show(_idle, idle, "scale(1.02)", 260);
         if (idle) { _title.Text = "ToastiMedia"; Title = "ToastiMedia"; _seek.Duration = _seek.Position = 0; _seek.Chapters = []; _time.Text = _dur.Text = "0:00"; }
         _seek.A = P.LoopA; _seek.B = P.LoopB; if (!idle) _seek.Chapters = P.Chapters(); _seek.InvalidateVisual();
-        SetIcon(_play, idle || P.Paused ? Icons.Play : Icons.Pause, 22);
+        SetIcon(_play, idle || P.Paused ? Icons.Play : Icons.Pause, 26);
         SetIcon(_volBtn, S.Mute || S.Volume < 1 ? Icons.Mute : S.Volume < 50 ? Icons.VolLow : Icons.Vol);
         _loopBtn.Classes.Set("on", S.Loop != "off"); _shufBtn.Classes.Set("on", S.Shuffle); _ccBtn.Classes.Set("on", S.SubsOn && P.Tracks().Any(t => t.Type == "sub" && t.Selected));
         ToolTip.SetTip(_loopBtn, S.Loop switch { "all" => "Looping playlist", "one" => "Looping this file", _ => "Loop" });

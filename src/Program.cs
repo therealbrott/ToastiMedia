@@ -11,14 +11,23 @@ static class Program
     static string PipeName => "ToastiMedia-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Environment.UserName + Settings.Dir)))[..16];
     public static Settings S = null!;
     public static string[] Args = [];
+    public static bool StartHidden;
 
     [STAThread]
     static int Main(string[] args)
     {
+        StartHidden = args.Contains("--tray");
         Args = args.Where(a => !a.StartsWith("--")).ToArray();
         // Windows can't load DLLs from very long paths, which would otherwise look like the app silently failing to open.
         if (AppContext.BaseDirectory.Length > 200) { MessageBoxW(0, "ToastiMedia is in a folder with a very long path, so Windows can't load it. Move the ToastiMedia folder somewhere shorter, such as Documents, and open it again.", "ToastiMedia", 0x30); return 1; }
-        S = Settings.Load();
+        S = Settings.Load(); if (Updater.AtStart(args, S.Updates != "off")) return 0;
+        return Start(args);
+    }
+
+    /// <summary>Separate from Main so the interface libraries aren't loaded while an update may still replace them.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static int Start(string[] args)
+    {
         using var one = new Mutex(true, PipeName, out bool first);
         if (!first && S.SingleInstance && Forward(Args)) return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { try { File.AppendAllText(Path.Combine(Settings.Dir, "crash.log"), $"{DateTime.Now:u} {e.ExceptionObject}\n"); } catch { } };

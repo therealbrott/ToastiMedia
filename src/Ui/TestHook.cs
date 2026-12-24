@@ -1,5 +1,6 @@
 #if TESTHOOK
 using Avalonia.Threading;
+using Avalonia.Input;
 namespace ToastiMedia;
 /// <summary>Test builds only: runs lines dropped into a file, so checks never have to take over the mouse or keyboard.</summary>
 public sealed partial class MainWindow
@@ -47,6 +48,16 @@ public sealed partial class MainWindow
                     case "tplay": var tm = Tor.Items[0]; PlayTorrent(tm, tm.Files.First(f => f.Path.EndsWith(a[1]))); break;
                     case "tstate": foreach (var m in Tor.Items) { o.Add($"{m.State} meta={m.HasMetadata} pct={m.PartialProgress:0.0} up={m.Monitor.UploadRate} conns={m.OpenConnections}"); foreach (var f in m.Files) o.Add($"  {f.Path} {f.Priority} {f.BitField.PercentComplete:0}%"); } o.Add("src=" + List.Current?.Source); break;
                     case "tresume": foreach (var m in Tor.Items) _ = Tor.Resume(m); break;
+                    case "win": o.Add($"visible={IsVisible} hidden={_hidden} state={WindowState} taskbar={ShowInTaskbar} tray={_tray?.IsVisible} tip={_tray?.ToolTipText} top={Topmost} mini={_mini} {Width}x{Height} at {Position} keys={_keys != null} sleep={SleepText} items={List.Items.Count}"); break;
+                    case "close": Close(); break;
+                    case "hit": o.Add("hit " + this.InputHitTest(new Avalonia.Point(Width / 2, Height / 2))?.GetType().Name); break;
+                    case "minimize": MinimizeOrTray(); break;
+                    case "native": WindowState = Avalonia.Controls.WindowState.Minimized; break;
+                    case "show": ShowWindow(); break;
+                    case "sleep": _sleepAt = DateTime.UtcNow.AddSeconds(1); break;
+                    case "upd": o.Add($"{Updater.Now} {Updater.Latest} {Updater.Percent}% {Updater.Detail} btn={_updBtn.IsVisible}:{_updBtn.Content}"); break;
+                    case "check": _ = Updater.Check(true); break;
+                    case "updnow": UpdateNow(); break;
                     case "pin": o.Add(_remote?.Pin ?? ""); break;
                 }
             }

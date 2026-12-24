@@ -23,7 +23,11 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 & $dotnet publish "$root\src\ToastiMedia.csproj" -c Release -o $out -nologo -v q -m:1 -nodeReuse:false -p:UseSharedCompilation=false -p:PublishReadyToRun=true
 if ($LASTEXITCODE) { throw 'Build failed' }
 Copy-Item "$root\LICENSE", "$root\NOTICE.md" $out
+# The updater reads this list to fetch only what changed. Upload it to the release next to the zip.
+$base = (Resolve-Path $out).Path.Length + 1
+$files = Get-ChildItem $out -Recurse -File | ForEach-Object { [ordered]@{ path = $_.FullName.Substring($base).Replace('\', '/'); size = $_.Length; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() } }
+[IO.File]::WriteAllText("$root\dist\files.json", (ConvertTo-Json @($files) -Compress))
 $zip = "$root\dist\ToastiMedia-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 & $7z a $zip $out -mx=5 -bso0 -bsp0
-Write-Host "Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
+Write-Host "Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB). Release tag: v$((Get-Item "$out\ToastiMedia.dll").VersionInfo.ProductVersion.Split('+')[0])"

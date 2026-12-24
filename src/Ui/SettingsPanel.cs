@@ -22,7 +22,7 @@ public sealed class SettingsPanel : UserControl
     public SettingsPanel(MainWindow w)
     {
         _w = w;
-        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Experimental", Experimental), ("App and data", Data)];
+        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Window and tray", Shell), ("Updates", Updates), ("Experimental", Experimental), ("App and data", Data)];
         _scroll = new ScrollViewer { Content = _page };
         _find.TextChanged += (_, _) => Build();
         var side = new Border { Width = 200, Padding = new(12, 16), Child = Ui.Stack(12, _find, _nav) }.Res(Border.BackgroundProperty, "TSurface");
@@ -139,9 +139,12 @@ public sealed class SettingsPanel : UserControl
                 new Border { Width = 46, Height = 20, CornerRadius = new(4), HorizontalAlignment = HorizontalAlignment.Left, Background = new SolidColorBrush(C(t.Surface)) },
                 new Grid { ColumnDefinitions = new("3*,4*"), Children = { new Border { Height = 4, CornerRadius = new(2), Background = new SolidColorBrush(C(t.Accent)) }, new Border { Height = 4, CornerRadius = new(2), Opacity = .3, Background = new SolidColorBrush(C(t.Text)) }.At(1) } }.At(0, 1) } } };
             var b = new Button { Width = 132, Margin = new(0, 0, 10, 10), Padding = new(6, 6, 6, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = Ui.Stack(6, art, new TextBlock { Text = t.Name, FontSize = 12.5 }) }.Cls("card"); if (on) { b.BorderThickness = new(2); b.Res(Button.BorderBrushProperty, "TAccent"); }
-            b.Click += (_, _) => { S.Theme = t.Name; S.CustomAccent = S.CustomBg = S.CustomSurface = S.CustomText = null; _w.Save(true); Build(); }; wrap.Children.Add(b);
+            b.Click += (_, _) => { S.Theme = t.Name; S.MatchWindows = false; S.CustomAccent = S.CustomBg = S.CustomSurface = S.CustomText = null; _w.Save(true); Build(); }; wrap.Children.Add(b);
         }
         _page.Children.Add(wrap);
+        var names = Themes.All.Select(t => (t.Name, t.Name)).ToArray();
+        Toggle("Match Windows light and dark", "Switches between the two themes below when Windows does.", () => S.MatchWindows, v => S.MatchWindows = v, false, () => { _w.MatchWindows(); Dispatcher.UIThread.Post(() => Build()); });
+        if (S.MatchWindows) { Choice("When Windows is light", null, names, () => S.LightTheme, v => S.LightTheme = v, false, _w.MatchWindows); Choice("When Windows is dark", null, names, () => S.DarkTheme, v => S.DarkTheme = v, false, _w.MatchWindows); }
         Head("Your colours"); Note("Start from any theme above, then change what you like. Picking a theme resets these.");
         var cur = () => Themes.Resolve(S);
         Colour("Accent", null, () => cur().Accent, v => S.CustomAccent = v, true); Colour("Background", null, () => cur().Bg, v => S.CustomBg = v, true);
@@ -282,6 +285,36 @@ public sealed class SettingsPanel : UserControl
         Toggle("Open a port on the router", "Can find more people to download from. Windows may ask about network access.", () => S.TorrentPorts, v => S.TorrentPorts = v, false, Apply);
     }
 
+    void Shell()
+    {
+        Choice("Minimize button", null, [(false, "Goes to the taskbar"), (true, "Hides in the tray")], () => S.MinToTray, v => S.MinToTray = v);
+        Choice("Close button", "In the tray, music, downloads and the phone remote keep going.", [(false, "Quits ToastiMedia"), (true, "Hides in the tray")], () => S.CloseToTray, v => S.CloseToTray = v);
+        Toggle("Always show the tray icon", "It's by the clock, sometimes behind the small arrow. Right-click it for controls.", () => S.TrayIcon, v => S.TrayIcon = v);
+        Toggle("Start with Windows", "Waits in the tray when you sign in.", () => Autostart.On, v => { try { Autostart.On = v; } catch { _w.Toast("Windows didn't allow that"); } });
+        Toggle("Remember window size and place", null, () => S.RememberPlace, v => S.RememberPlace = v);
+        Toggle("Bring back my last playlist", "Reopens the list when ToastiMedia starts. Nothing plays until you press play.", () => S.RestoreList, v => S.RestoreList = v);
+        Toggle("Keyboard and headset media buttons", "Also shows what's playing in Windows' volume pop-up. Changes the next time ToastiMedia starts.", () => S.MediaKeys, v => S.MediaKeys = v);
+        Buttons("Mini player", "A small window that stays on top. Ctrl+M switches it on and off.", Ui.Btn("Open", () => { _w.CloseSheet(); _w.Do("mini"); }));
+    }
+
+    TextBlock? _updText; Button? _updGo;
+    void Updates()
+    {
+        Choice("New versions", "Only the parts that changed are downloaded.", O("auto", "Install by itself", "ask", "Only tell me", "off", "Never check"), () => S.Updates, v => S.Updates = v);
+        Note("ToastiMedia asks GitHub when it starts and twice a day. It sends nothing about you, though GitHub sees your internet address. Updates go in the next time you open the app, never while you watch.");
+        _updText = Ui.Text("", "hint"); _updGo = Ui.Btn("", () => { if (Updater.Now is Updater.State.Ready or Updater.State.Available) _w.UpdateNow(); else _ = Updater.Check(S.Updates == "auto", true); }, true);
+        _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), MinHeight = 46, Tag = "Check for updates version", Children = { Ui.Stack(1, new TextBlock { Text = "ToastiMedia " + Updater.Current.ToString(3) }, _updText), _updGo.At(1) } });
+        Buttons("What's new", null, Ui.Btn("Open release page", () => MainWindow.OpenPage(Updater.Page))); UpdateChanged();
+    }
+
+    public void UpdateChanged()
+    {
+        if (_updText == null || _updGo == null) return; var v = Updater.Latest?.ToString(3);
+        _updText.Text = Updater.Now switch { Updater.State.Checking => "Checking", Updater.State.UpToDate => "You have the newest version", Updater.State.Available => $"Version {v} is out. {Updater.Detail}".Trim(), Updater.State.Downloading => $"Downloading {v}  {Updater.Percent}%", Updater.State.Ready => $"Version {v} is ready", Updater.State.Failed => Updater.Detail, _ => "Not checked yet" };
+        _updGo.Content = Updater.Now switch { Updater.State.Ready => "Restart now", Updater.State.Available => Updater.Detail == "" ? "Download" : "Open page", _ => "Check now" };
+        _updGo.IsEnabled = Updater.Now is not (Updater.State.Checking or Updater.State.Downloading);
+    }
+
     void Experimental()
     {
         Head("Auto captions"); Note("Writes captions from the sound using a speech model on this PC. Nothing is uploaded. It takes extra power while it works, and it can mishear.");
@@ -323,6 +356,7 @@ public sealed class SettingsPanel : UserControl
             var c = Settings.Read(S.ToJson()); c.RemoteToken = ""; c.Addons.Clear(); Settings.WriteSafe(p, c.ToJson()); _w.Toast("Settings exported");
         }), Ui.Btn("Import", async () => { var f = await _w.Pick("Import settings", false, [".json"]); if (f.Count == 0) return; try { var n = Settings.Read(File.ReadAllText(f[0])); n.RemoteToken = S.RemoteToken; n.Addons = S.Addons; Copy(n); _w.Toast("Settings imported"); } catch { _w.Toast("That isn't a ToastiMedia settings file"); } }));
         bool sure = false; Button rb = null!; rb = Ui.Btn("Reset everything", () => { if (!sure) { sure = true; rb.Content = "Click again to reset"; return; } Copy(new Settings { RemoteToken = S.RemoteToken, Addons = S.Addons }); _w.Toast("Settings reset"); }); Buttons("Start over", "Your addons stay.", rb);
+        Buttons("Data folder", "Settings, history and downloads list.", Ui.Btn("Open", () => MainWindow.OpenPage(Settings.Dir)));
         Head("About"); Note($"ToastiMedia {typeof(App).Assembly.GetName().Version?.ToString(3)}. Free software under the GPL. Playback by mpv and FFmpeg, interface by Avalonia, captions by whisper.cpp.");
     }
 

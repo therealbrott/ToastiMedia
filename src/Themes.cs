@@ -14,7 +14,7 @@ public static class Themes
     [
         new("Burnt toast", "#15110E", "#211B16", "#F4EBDD", "#F0B44C"),
         new("Butter",      "#F6EEDC", "#FFFAEE", "#2E2417", "#B96A16"),
-        new("Strawberry jam", "#1B0E12", "#2A161C", "#F9E7E6", "#F0566B"),
+        new("Strawberry jam", "#170D18", "#261728", "#FBE9F1", "#F2668B"),
         new("Matcha",      "#10150F", "#1A2218", "#E9F0E0", "#9CC65A"),
         new("Blueberry",   "#0E131C", "#17202E", "#E4ECF7", "#6AA5F2"),
         new("Lights out",  "#000000", "#0D0D0D", "#EDEDED", "#E8E8E8"),
@@ -81,7 +81,7 @@ public static class Themes
     static LinearGradientBrush Scrim(Color bg, int strongAt) => new()
     {
         StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-        GradientStops = { new(Alpha(bg, strongAt == 0 ? .88 : 0), 0), new(Alpha(bg, .55), .5), new(Alpha(bg, strongAt == 1 ? .94 : 0), 1) }
+        GradientStops = { new(Alpha(bg, strongAt == 0 ? .88 : 0), 0), new(Alpha(bg, strongAt == 1 ? .86 : .45), strongAt == 1 ? .38 : .5), new(Alpha(bg, strongAt == 1 ? .97 : 0), 1) }
     };
 
     sealed record Shared(string Bg, string Surface, string Text, string Accent, double Radius, string BarLayout, string SeekStyle);

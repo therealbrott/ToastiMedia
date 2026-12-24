@@ -26,3 +26,14 @@ public static class FileTypes
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{Prog}", false); Registry.CurrentUser.DeleteSubKeyTree(Root, false);
     }
 }
+
+/// <summary>Opens ToastiMedia in the tray when the user signs in. Off unless they turn it on.</summary>
+public static class Autostart
+{
+    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public static bool On
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue("ToastiMedia") is string; }
+        set { using var k = Registry.CurrentUser.CreateSubKey(Run); if (value) k.SetValue("ToastiMedia", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("ToastiMedia", false); }
+    }
+}

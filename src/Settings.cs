@@ -74,13 +74,16 @@ public sealed class Settings
 
     // Look
     public string Theme { get; set; } = "Burnt toast";
+    public bool MatchWindows { get; set; }
+    public string LightTheme { get; set; } = "Butter";
+    public string DarkTheme { get; set; } = "Burnt toast";
     public string? CustomAccent { get; set; }
     public string? CustomBg { get; set; }
     public string? CustomSurface { get; set; }
     public string? CustomText { get; set; }
     public double Radius { get; set; } = 10;
     public double UiScale { get; set; } = 1;
-    public double PanelOpacity { get; set; } = 0.94;
+    public double PanelOpacity { get; set; } = 1;
     public string Font { get; set; } = "";
     public string BarLayout { get; set; } = "docked";    // docked | floating
     public string SeekStyle { get; set; } = "line";      // line | thick | wave
@@ -135,6 +138,19 @@ public sealed class Settings
     // Window
     public double WinW { get; set; } = 1120;
     public double WinH { get; set; } = 680;
+    public bool RememberPlace { get; set; } = true;
+    public int? WinX { get; set; }
+    public int? WinY { get; set; }
+    public bool WinMax { get; set; }
+    public bool TrayIcon { get; set; }
+    public bool MinToTray { get; set; }
+    public bool CloseToTray { get; set; }
+    public bool RestoreList { get; set; }
+    public bool MediaKeys { get; set; } = true;
+
+    // Updates
+    public string Updates { get; set; } = "auto";        // auto | ask | off
+    public string LastVersion { get; set; } = "";
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
