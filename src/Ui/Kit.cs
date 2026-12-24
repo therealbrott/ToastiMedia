@@ -138,6 +138,43 @@ public sealed class ToastMark : Control
     }
 }
 
+/// <summary>The volume handle as a slice of bread: dough when quiet, golden in the middle, burnt and smoking at the top.</summary>
+public sealed class BreadKnob : Control
+{
+    const double Size = 26, Puff = 2600; readonly Slider _s; bool _burnt; long _since = -10000;
+    static readonly Geometry Slice = Geometry.Parse("M50 8C78 8 94 18 94 34 94 44 88 49 84 52V84Q84 92 76 92H24Q16 92 16 84V52C12 49 6 44 6 34 6 18 22 8 50 8Z");
+    static readonly (double X, double Y, double R)[] Specks = [(34, 36, 5), (62, 30, 4), (68, 52, 6), (40, 62, 5), (58, 74, 4), (30, 78, 3.5)];
+
+    public BreadKnob(Slider s) { _s = s; IsHitTestVisible = false; ClipToBounds = false; s.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty || e.Property == Slider.MaximumProperty || e.Property == InputElement.IsPointerOverProperty) Change(); }; }
+
+    double Level => _s.Maximum > 0 ? Math.Clamp(_s.Value / _s.Maximum, 0, 1) : 0;
+
+    void Change()
+    {
+        bool b = Level > .995; if (b && !_burnt && IsEffectivelyVisible && Fx.On) { _since = Environment.TickCount64; Avalonia.Threading.DispatcherTimer.Run(() => { InvalidateVisual(); return Environment.TickCount64 - _since < Puff && _burnt && IsEffectivelyVisible; }, TimeSpan.FromMilliseconds(40)); }
+        _burnt = b; InvalidateVisual();
+    }
+
+    public override void Render(DrawingContext c)
+    {
+        double x = Level, size = Size * (_s.IsPointerOver ? 1.12 : 1), k = size / 100, cx = 10 + x * (Bounds.Width - 20), cy = Bounds.Height / 2, age = Environment.TickCount64 - _since;
+        if (x > .995 && age < Puff)
+            for (int i = 0; i < 4; i++)
+            {
+                double p = (age - i * 330) / 1500.0; if (p is <= 0 or >= 1) continue; double r = 2.5 + p * 5;
+                c.DrawEllipse(new SolidColorBrush(Color.FromArgb((byte)(120 * (1 - p)), 190, 184, 178)), null, new Point(cx + Math.Sin(p * 5 + i * 2) * 4 + (i - 1.5) * 2, cy - size / 2 - p * 24), r, r);
+            }
+        var crumb = Themes.ToastAt(x); var crust = Themes.Mix(Themes.ToastAt(Math.Min(1, x + .3)), Color.Parse("#8A4E1E"), x < .85 ? .55 : .2);
+        using var _ = c.PushTransform(Matrix.CreateTranslation(-50, -50) * Matrix.CreateScale(k, k) * Matrix.CreateTranslation(cx, cy));
+        // Embers round the edge keep a black slice visible on a dark bar.
+        c.DrawGeometry(new SolidColorBrush(crust), x > .9 ? new Pen(new SolidColorBrush(Color.Parse("#FF7A2F"), Math.Min(1, (x - .9) * 10)), 7) : null, Slice);
+        using var __ = c.PushTransform(Matrix.CreateTranslation(-50, -51) * Matrix.CreateScale(.8, .8) * Matrix.CreateTranslation(50, 51));
+        // Toast browns from the edges in.
+        c.DrawGeometry(new RadialGradientBrush { GradientStops = { new(Themes.ToastAt(Math.Max(0, x - .12)), 0), new(crumb, .6), new(Themes.ToastAt(Math.Min(1, x + .1)), 1) } }, null, Slice);
+        if (x > .55) { var s = new SolidColorBrush(Color.Parse(x > .97 ? "#FF8A3C" : "#1E1512"), Math.Min(.8, (x - .55) * 2)); foreach (var p in Specks) c.DrawEllipse(s, null, new Point(p.X, p.Y), p.R, p.R); }
+    }
+}
+
 public sealed class SeekBar : Control
 {
     public double Duration, Position, Cached, A = -1, B = -1;

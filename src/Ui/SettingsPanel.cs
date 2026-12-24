@@ -154,6 +154,7 @@ public sealed class SettingsPanel : UserControl
         Head("Shape");
         Choice("Control bar", null, O("docked", "Full width", "floating", "Floating"), () => S.BarLayout, v => S.BarLayout = v, true);
         Choice("Seek bar", null, O("line", "Line", "thick", "Thick", "wave", "Wave", "bread", "Bread"), () => S.SeekStyle, v => { S.SeekStyle = v; _w.EndBread(true); }, true);
+        Choice("Volume slider", "The slice toasts as you turn it up, and burns at the top.", [(true, "Slice of bread"), (false, "Plain")], () => S.VolumeBread ?? S.SeekStyle == "bread", v => S.VolumeBread = v, true);
         Toggle("Toaster heat", "The seek and volume bars glow hotter as they fill. Off uses the plain accent colour.", () => S.Heat, v => S.Heat = v, true);
         Range("Corner roundness", null, 0, 24, 1, () => S.Radius, v => S.Radius = v, "0", true); Range("Panel opacity", null, .5, 1, .02, () => S.PanelOpacity, v => S.PanelOpacity = v, "0%", true);
         Choice("Interface size", null, [(.85, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger"), (1.5, "Largest")], () => S.UiScale, v => S.UiScale = v, true);

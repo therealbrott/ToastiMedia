@@ -116,6 +116,8 @@ public sealed class Settings
     public Dictionary<string, string> Keys { get; set; } = new();
     /// <summary>Shortcuts that also work while another app is in front.</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = new();
+    /// <summary>The volume handle is a slice of bread. Null goes along with the bread seek bar.</summary>
+    public bool? VolumeBread { get; set; }
     public bool HotkeysOn { get; set; } = true;
 
     // Phone remote

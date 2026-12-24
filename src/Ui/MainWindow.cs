@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     readonly TextBlock _time = Ui.Text("0:00", "num"), _dur = Ui.Text("0:00", "num", "muted"), _hoverText = Ui.Text("", "num"), _count = Ui.Text("", "muted");
     readonly Image _hoverImg = new() { Width = 208, Height = 117, Stretch = Stretch.Uniform };
     readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _webBtn, _downBtn, _pinBtn, _updBtn, _gearBtn;
+    Panel _volBox = null!; BreadKnob _slice = null!;
     readonly Slider _vol = new() { Minimum = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center, Focusable = false };
     readonly ListBox _items = new() { SelectionMode = SelectionMode.Multiple };
     readonly TextBox _filter = new() { PlaceholderText = "Filter playlist" };
@@ -90,7 +91,8 @@ public sealed partial class MainWindow : Window
         _dur.PointerPressed += (_, e) => { S.ShowRemaining = !S.ShowRemaining; Save(); e.Handled = true; };
         // Standard player order: sound and time on the left, playback dead centre, everything else on the right.
         _timeBox = Ui.Line(5, _time, Ui.Text("/", "muted"), _dur); _timeBox.Margin = new(10, 0, 0, 0);
-        var left = Ui.Line(2, _volBtn, _vol, _timeBox);
+        _slice = new BreadKnob(_vol); _volBox = new Panel { Children = { _vol, _slice } };
+        var left = Ui.Line(2, _volBtn, _volBox, _timeBox);
         var mid2 = Ui.Line(4, _shufBtn, Ui.Icon(Icons.Prev, "Previous", () => Do("previous")), _backBtn, _play, _fwdBtn, Ui.Icon(Icons.Next, "Next", () => Do("next")), _loopBtn);
         var right = Ui.Line(2, _ccBtn, _audBtn, _spdBtn, _shotBtn, _addonBtn, _downBtn, _webBtn, _listBtn, _fullBtn); right.HorizontalAlignment = HorizontalAlignment.Right;
         var ctl = new Grid { ColumnDefinitions = new("*,Auto,*"), Children = { left, mid2.At(1), right.At(2) } };
@@ -250,7 +252,7 @@ public sealed partial class MainWindow : Window
         Topmost = S.OnTop || _mini; _pinBtn.Classes.Set("on", S.OnTop);
         _vol.Maximum = Math.Max(100, S.VolumeMax); _vol.Value = S.Volume;
         _tick.Interval = TimeSpan.FromMilliseconds(S.Quality == "potato" ? 250 : 100);
-        var fill = S.Heat || Themes.Bread ? Themes.HeatBrush(_vol.Width) : new SolidColorBrush(Color.Parse(Themes.Current.Text));
+        _slice.IsVisible = S.VolumeBread ?? Themes.Bread; var fill = S.Heat || Themes.Bread ? Themes.HeatBrush(_vol.Width) : new SolidColorBrush(Color.Parse(Themes.Current.Text));
         foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed" }) _vol.Resources[k] = fill;
         VolColour();
         FrameColour(); Reflow();
@@ -259,7 +261,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The volume handle takes the colour the bar has reached.</summary>
     void VolColour()
     {
-        var c = S.Heat || Themes.Bread ? Themes.HeatAt(_vol.Value / Math.Max(1, _vol.Maximum)) : Color.Parse(Themes.Current.Text); if (_vol.Resources.TryGetValue("SliderThumbBackground", out var o) && o is SolidColorBrush b && b.Color == c) return;
+        var c = _slice.IsVisible ? Colors.Transparent : S.Heat || Themes.Bread ? Themes.HeatAt(_vol.Value / Math.Max(1, _vol.Maximum)) : Color.Parse(Themes.Current.Text); if (_vol.Resources.TryGetValue("SliderThumbBackground", out var o) && o is SolidColorBrush b && b.Color == c) return;
         var ink = new SolidColorBrush(c); foreach (var k in new[] { "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" }) _vol.Resources[k] = ink;
     }
 
@@ -271,7 +273,7 @@ public sealed partial class MainWindow : Window
         _backBtn.IsVisible = _fwdBtn.IsVisible = S.ShowSkip && w > 560; _shufBtn.IsVisible = _loopBtn.IsVisible = w > 700;
         double room = (w - 40 - 152 - (_backBtn.IsVisible ? 88 : 0) - (_shufBtn.IsVisible ? 88 : 0)) / 2, l = room, r = room;
         void Fit(ref double left, Control c, double need, bool want = true) { c.IsVisible = want && left >= need; if (c.IsVisible) left -= need; }
-        Fit(ref l, _timeBox, _time.Text?.Length > 5 || _dur.Text?.Length > 5 ? 142 : 100); Fit(ref l, _volBtn, 42); Fit(ref l, _vol, 100);
+        Fit(ref l, _timeBox, _time.Text?.Length > 5 || _dur.Text?.Length > 5 ? 142 : 100); Fit(ref l, _volBtn, 42); Fit(ref l, _volBox, 100);
         Fit(ref r, _fullBtn, 40); Fit(ref r, _listBtn, 42); Fit(ref r, _ccBtn, 42); Fit(ref r, _audBtn, 42); Fit(ref r, _spdBtn, 50, S.ShowSpeed); Fit(ref r, _webBtn, 42); Fit(ref r, _downBtn, 42); Fit(ref r, _addonBtn, 42); Fit(ref r, _shotBtn, 42, S.ShowShot);
         _pinBtn.IsVisible = _gearBtn.IsVisible = !_mini;
         LayWeb();

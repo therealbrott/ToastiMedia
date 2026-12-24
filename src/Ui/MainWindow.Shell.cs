@@ -193,9 +193,9 @@ public sealed partial class MainWindow
         if (S.BreadAsked) return;
         if (S.BeforeBread == null) { S.BeforeBread = S.SeekStyle == "bread" ? "line" : S.SeekStyle; S.SeekStyle = "bread"; Save(true); }
         var bar = new SeekBar { Style2 = "bread", Heat = S.Heat, Duration = 100, Position = 64, Height = 40, IsHitTestVisible = false };
-        var t = Ui.Text("This is optional. Turn it off now, or keep it and change it any time in Settings > Look > Seek bar.", "muted"); t.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var t = Ui.Text("The volume is a slice that toasts as it gets louder. This is optional: turn it off now, or keep it and change it any time in Settings > Look.", "muted"); t.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         var no = Ui.Btn("Turn it off", () => EndBread(false)); var yes = Ui.Btn("Keep the bread", () => EndBread(true), true); var row = Ui.Line(8, no, yes); row.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
-        _bread = new Border { Child = Ui.Stack(12, Ui.Text("Your seek bar is now bread", "h2"), bar, t, row), Padding = new(20), Width = 380, Margin = new(20, 60, 20, 136), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
+        _bread = new Border { Child = Ui.Stack(12, Ui.Text("Your player is now bread", "h2"), bar, t, row), Padding = new(20), Width = 380, Margin = new(20, 60, 20, 136), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
             BoxShadow = Avalonia.Media.BoxShadows.Parse("0 8 30 0 #70000000") }.Res(Border.BackgroundProperty, "TSurface").Res(Border.CornerRadiusProperty, "TRadius");
         _bread.PointerPressed += (_, e) => e.Handled = true; _root.Children.Insert(_root.Children.IndexOf(_side), _bread); Fx.Show(_bread, true, "translateY(30px)", 320);
     }

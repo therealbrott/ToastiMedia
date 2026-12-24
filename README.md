@@ -19,7 +19,7 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 - **Formats:** MP4, MKV, WebM, MOV, AVI, WMV, FLV, MPEG, TS, VOB, 3GP, OGV, GIF, MP3, FLAC and many more, with hardware decoding.
 - **Playlists:** open files, folders, M3U, M3U8, PLS and XSPF. Shuffle, loop, sort, filter and save.
 - **Subtitles:** loads matching files by itself, or drop one on the window. Full control of style, position and delay. Press V to turn them off.
-- **Look:** ten themes, custom colours you can share as text, docked or floating controls, four seek bar styles (one is a baguette), adjustable animations.
+- **Look:** ten themes, custom colours you can share as text, docked or floating controls, four seek bar styles (one is a baguette), a volume slider that toasts and burns, adjustable animations.
 - **Picture and sound:** picture controls, crop, rotate, zoom, 10-band equalizer, loudness levelling, speed from 0.1x to 8x.
 - **Phone remote:** scan a code and control playback from a phone browser on the same Wi-Fi. Off until you turn it on.
 - **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent results from addons are not played.

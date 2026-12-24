@@ -21,6 +21,8 @@ input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;ba
 input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,transparent var(--p),var(--tk) var(--p)),var(--ht)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--ac)}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--ac)}
+#vol.bread::-webkit-slider-thumb{width:30px;height:30px;margin-top:-12px;border-radius:0;background:var(--th) center/contain no-repeat}
+#vol.bread::-moz-range-thumb{width:30px;height:30px;border-radius:0;background:var(--th) center/contain no-repeat}
 .time{display:flex;justify-content:space-between;color:var(--mu);font-size:13px;font-variant-numeric:tabular-nums}
 .row{display:grid;gap:10px;margin-top:14px}
 .main{grid-template-columns:1fr 1fr 1.5fr 1fr 1fr}.main button{min-height:68px}
@@ -67,7 +69,11 @@ if(location.hash.startsWith('#k=')){tok=location.hash.slice(3);try{localStorage.
 const f=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const cmd=(cmd,value)=>fetch('/api/v1/cmd',{method:'POST',headers:{'X-Token':tok},body:JSON.stringify({cmd,value})}).catch(()=>{});
 const show=p=>{$('pair').hidden=p;$('ui').hidden=$('hd').hidden=!p};
-const fill=r=>r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%');
+const fill=r=>{r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%');if(r.id=='vol')slice(r)};
+/* The volume handle is a slice of bread that toasts as it gets louder. */
+function slice(r){const t=S.theme&&S.theme.toast;r.classList.toggle('bread',!!t);if(!t)return;const x=(r.value-r.min)/(r.max-r.min),at=v=>{v=Math.min(1,v);let i=1;while(i<t.length-1&&v>t[i][0])i++;const a=t[i-1],b=t[i],f=Math.max(0,(v-a[0])/(b[0]-a[0]));return`rgb(${[1,2,3].map(n=>Math.round(a[n]+(b[n]-a[n])*f))})`};
+const d='M50 8C78 8 94 18 94 34 94 44 88 49 84 52V84Q84 92 76 92H24Q16 92 16 84V52C12 49 6 44 6 34 6 18 22 8 50 8Z';
+r.style.setProperty('--th',`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="${at(x+.3)}" stroke="${x>.95?'#FF7A2F':'#8A4E1E'}" stroke-width="6" d="${d}"/><path fill="${at(x)}" transform="translate(10 10.2) scale(.8)" d="${d}"/></svg>`)}")`)}
 function opts(el,l,off){const k=JSON.stringify(l);if(el.dataset.k===k||document.activeElement===el&&el.dataset.k)return;el.dataset.k=k;el.replaceChildren(...(off?[{id:'no',label:'Off',on:!l.some(x=>x.on)}]:[]).concat(l).map(t=>{const o=new Option(t.label,t.id);o.selected=t.on;return o}));el.disabled=!el.length}
 function draw(){const r=document.documentElement.style,t=S.theme;r.setProperty('--bg',t.bg);r.setProperty('--sf',t.surface);r.setProperty('--tx',t.text);r.setProperty('--ac',t.accent);r.setProperty('--ht',t.heat);r.setProperty('--tk',t.track);r.setProperty('--on',t.on);
 $('name').textContent=S.name;$('title').textContent=S.title||'Nothing playing';$('sub').textContent=S.count?(S.index+1)+' of '+S.count:'Add videos on your PC to start';

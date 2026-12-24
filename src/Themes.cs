@@ -65,9 +65,13 @@ public static class Themes
         foreach (var (at, c) in HeatStops(Current)) b.GradientStops.Add(new(c, at)); return b.ToImmutable();
     }
 
-    public static Color HeatAt(double x)
+    /// <summary>How toasted a slice is, from dough to charcoal.</summary>
+    public static readonly (double At, Color C)[] ToastStops = [(0, Color.Parse("#FBEFD5")), (.3, Color.Parse("#EFCB8E")), (.6, Color.Parse("#CB8439")), (.85, Color.Parse("#7A4219")), (1, Color.Parse("#1E1512"))];
+    public static Color ToastAt(double x) => At(ToastStops, x);
+    public static Color HeatAt(double x) => At(HeatStops(Current), x);
+    static Color At((double At, Color C)[] s, double x)
     {
-        var s = HeatStops(Current); for (int i = 1; i < s.Length; i++) if (x <= s[i].At) return Mix(s[i - 1].C, s[i].C, Math.Clamp((x - s[i - 1].At) / (s[i].At - s[i - 1].At), 0, 1)); return s[^1].C;
+        for (int i = 1; i < s.Length; i++) if (x <= s[i].At) return Mix(s[i - 1].C, s[i].C, Math.Clamp((x - s[i - 1].At) / (s[i].At - s[i - 1].At), 0, 1)); return s[^1].C;
     }
 
     static Color Alpha(Color c, double a) => Color.FromArgb((byte)(Math.Clamp(a, 0, 1) * 255), c.R, c.G, c.B);

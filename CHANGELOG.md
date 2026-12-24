@@ -1,3 +1,9 @@
+## 1.2.3
+
+**New**
+- The volume handle is a slice of bread. It toasts as you turn it up, and burns at the top. It's on the phone remote too
+- Prefer a plain one? Settings > Look > Volume slider
+
 ## 1.2.2
 
 **New**
