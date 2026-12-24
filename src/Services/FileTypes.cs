@@ -1,0 +1,28 @@
+using System.Diagnostics;
+using Microsoft.Win32;
+
+namespace ToastiMedia;
+
+/// <summary>Offers ToastiMedia in Windows' "Open with" and Default apps, for this user only. Runs only when asked from Settings.</summary>
+public static class FileTypes
+{
+    const string Prog = "ToastiMedia.Media", Root = @"Software\ToastiMedia";
+    static IEnumerable<string> Exts => Media.Video.Concat(Media.Audio).Concat(Media.Lists).Where(e => e is not (".gif" or ".apng" or ".ts" or ".tta"));
+
+    public static void Register()
+    {
+        var exe = Environment.ProcessPath!;
+        using (var k = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{Prog}")) { k.SetValue("", "Media file"); using var i = k.CreateSubKey("DefaultIcon"); i.SetValue("", $"\"{exe}\",0"); using var c = k.CreateSubKey(@"shell\open\command"); c.SetValue("", $"\"{exe}\" \"%1\""); }
+        using (var k = Registry.CurrentUser.CreateSubKey(Root + @"\Capabilities")) { k.SetValue("ApplicationName", "ToastiMedia"); k.SetValue("ApplicationDescription", "Plays any video or music file"); using var f = k.CreateSubKey("FileAssociations"); foreach (var e in Exts) f.SetValue(e, Prog); }
+        using (var k = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications")) k.SetValue("ToastiMedia", Root + @"\Capabilities");
+        foreach (var e in Exts) using (var k = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{e}\OpenWithProgids")) k.SetValue(Prog, "");
+        try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=ToastiMedia") { UseShellExecute = true }); } catch { }
+    }
+
+    public static void Unregister()
+    {
+        foreach (var e in Exts) using (var k = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{e}\OpenWithProgids", true)) k?.DeleteValue(Prog, false);
+        using (var k = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true)) k?.DeleteValue("ToastiMedia", false);
+        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{Prog}", false); Registry.CurrentUser.DeleteSubKeyTree(Root, false);
+    }
+}

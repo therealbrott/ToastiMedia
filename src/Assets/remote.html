@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ToastiMedia remote</title><link rel="manifest" href="/manifest.json">
+<style>
+:root{--bg:#15110E;--sf:#211B16;--tx:#F4EBDD;--ac:#F0B44C;--on:#17120C;--mu:color-mix(in srgb,var(--tx) 64%,var(--sf));--ln:color-mix(in srgb,var(--tx) 14%,transparent)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);user-select:none}
+[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit}
+button{border:0;background:var(--sf);border-radius:14px;min-height:52px;touch-action:manipulation;transition:transform .12s,background .15s}
+button:active{transform:scale(.95);background:color-mix(in srgb,var(--tx) 14%,var(--sf))}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+svg{width:26px;height:26px;fill:currentColor;display:block;margin:auto}
+header{display:flex;justify-content:space-between;padding:14px 20px;color:var(--mu);font-size:14px}
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 20px 16px;max-width:520px;width:100%;margin:auto}
+h1{font-size:22px;line-height:1.25;margin:auto 0 4px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#sub{color:var(--mu);margin:0 0 18px;font-size:14px}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:36px;background:none;margin:0;--p:0%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--ac) var(--p),var(--ln) var(--p))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--ac) var(--p),var(--ln) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--ac)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--ac)}
+.time{display:flex;justify-content:space-between;color:var(--mu);font-size:13px;font-variant-numeric:tabular-nums}
+.row{display:grid;gap:10px;margin-top:14px}
+.main{grid-template-columns:1fr 1fr 1.5fr 1fr 1fr}.main button{min-height:68px}
+#play{background:var(--ac);color:var(--on)}
+.vol{grid-template-columns:52px 1fr;align-items:center}
+.four{grid-template-columns:repeat(4,1fr);font-size:13px}
+.four button.on{background:color-mix(in srgb,var(--ac) 24%,var(--sf))}
+.two{grid-template-columns:1fr 1fr}
+label{font-size:13px;color:var(--mu)}select{width:100%;min-height:46px;border:0;border-radius:12px;background:var(--sf);padding:0 10px;margin-top:4px}
+#list{position:fixed;inset:0;background:var(--bg);transform:translateY(100%);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#list.open{transform:none;visibility:visible}
+#list header{align-items:center;color:var(--tx);font-size:18px;font-weight:600}#list header button{padding:0 18px;font-size:15px}
+#items{overflow:auto;flex:1;padding:0 12px 24px}
+#items button{display:block;width:100%;text-align:left;background:none;padding:12px;border-radius:12px;overflow-wrap:anywhere}
+#items button.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
+#pair{margin:auto;padding:24px;max-width:360px;text-align:center}
+#pin{width:100%;font-size:32px;letter-spacing:.3em;text-align:center;background:var(--sf);border:0;border-radius:14px;padding:14px;margin:18px 0 12px}
+#pair button{width:100%;background:var(--ac);color:var(--on);font-weight:600}
+#msg{min-height:1.4em;color:var(--mu)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-height:620px){h1{font-size:18px;-webkit-line-clamp:1}.main button{min-height:54px}.row{margin-top:8px}}
+</style></head><body>
+<section id="pair" hidden><h1>Link this phone</h1><p id="msg">Enter the 6-digit code shown in ToastiMedia under Settings, Phone remote.</p>
+<form id="pf"><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Pairing code"><button>Link phone</button></form></section>
+<header id="hd" hidden><span id="name">ToastiMedia</span><span id="conn" role="status">Connecting</span></header>
+<main id="ui" hidden>
+<h1 id="title">Nothing playing</h1><p id="sub"></p>
+<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><div class="time"><span id="t0">0:00</span><span id="t1">0:00</span></div>
+<div class="row main">
+<button data-c="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+<button data-c="back" aria-label="Skip back"><svg viewBox="0 0 24 24"><path d="M12 5v14L2 12zM22 5v14L12 12z"/></svg></button>
+<button id="play" data-c="toggle" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="pi" d="M7 4v16l13-8z"/></svg></button>
+<button data-c="forward" aria-label="Skip forward"><svg viewBox="0 0 24 24"><path d="M2 5v14l10-7zM12 5v14l10-7z"/></svg></button>
+<button data-c="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>
+<div class="row vol"><button data-c="mute" id="mute" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="vi" d="M16 8a5 5 0 0 1 0 8z"/></svg></button><input id="vol" type="range" min="0" max="100" aria-label="Volume"></div>
+<div class="row two"><label>Subtitles<select id="sid"></select></label><label>Audio<select id="aid"></select></label></div>
+<div class="row four"><button data-c="fullscreen" id="fs">Full screen</button><button data-c="shuffle" id="sh">Shuffle</button><button data-c="loop" id="lp">Loop off</button><button id="ol">Playlist</button></div>
+</main>
+<div id="list"><header><span>Playlist</span><button id="cl">Close</button></header><div id="items"></div></div>
+<script>
+const $=i=>document.getElementById(i);let tok='',S={},drag=0,volDrag=0,listKey='',ac;
+try{tok=localStorage.getItem('tk')||''}catch{}
+if(location.hash.startsWith('#k=')){tok=location.hash.slice(3);try{localStorage.setItem('tk',tok)}catch{}history.replaceState(0,'','/')}
+const f=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+const cmd=(cmd,value)=>fetch('/api/v1/cmd',{method:'POST',headers:{'X-Token':tok},body:JSON.stringify({cmd,value})}).catch(()=>{});
+const show=p=>{$('pair').hidden=p;$('ui').hidden=$('hd').hidden=!p};
+const fill=r=>r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%');
+function opts(el,l,off){const k=JSON.stringify(l);if(el.dataset.k===k||document.activeElement===el&&el.dataset.k)return;el.dataset.k=k;el.replaceChildren(...(off?[{id:'no',label:'Off',on:!l.some(x=>x.on)}]:[]).concat(l).map(t=>{const o=new Option(t.label,t.id);o.selected=t.on;return o}));el.disabled=!el.length}
+function draw(){const r=document.documentElement.style,t=S.theme;r.setProperty('--bg',t.bg);r.setProperty('--sf',t.surface);r.setProperty('--tx',t.text);r.setProperty('--ac',t.accent);r.setProperty('--on',t.on);
+$('name').textContent=S.name;$('title').textContent=S.title||'Nothing playing';$('sub').textContent=S.count?(S.index+1)+' of '+S.count:'Add videos on your PC to start';
+$('pi').setAttribute('d',S.paused||!S.title?'M7 4v16l13-8z':'M6 4h4v16H6zM14 4h4v16h-4z');
+if(!drag){$('seek').value=S.duration?S.time/S.duration*1000:0;$('t0').textContent=f(S.time)}fill($('seek'));$('t1').textContent=f(S.duration);
+if(!volDrag){$('vol').max=S.volumeMax;$('vol').value=S.volume}fill($('vol'));$('vi').style.opacity=S.mute?0:1;$('mute').style.opacity=S.mute?.55:1;
+opts($('sid'),S.subs,1);opts($('aid'),S.audio,0);
+$('fs').classList.toggle('on',S.fullscreen);$('sh').classList.toggle('on',S.shuffle);$('lp').classList.toggle('on',S.loop!='off');$('lp').textContent='Loop '+S.loop;
+const k=S.listVersion+':'+S.index;if(k!==listKey&&$('list').classList.contains('open'))load(k)}
+async function load(k){listKey=k;let L;try{L=await(await fetch('/api/v1/list',{headers:{'X-Token':tok}})).json()}catch{listKey='';return}
+$('items').replaceChildren(...L.items.map((t,i)=>{const n=i+L.from,b=document.createElement('button');b.textContent=t;b.className=n===S.index?'on':'';b.onclick=()=>{cmd('play',n);$('list').classList.remove('open')};return b}));$('items').querySelector('.on')?.scrollIntoView({block:'center'})}
+async function run(){for(;;){if(!tok){show(false);return}try{ac=new AbortController;const r=await fetch('/api/v1/events',{headers:{'X-Token':tok},signal:ac.signal});
+if(r.status==401){tok='';try{localStorage.removeItem('tk')}catch{}continue}
+show(true);$('conn').textContent='Connected';const rd=r.body.getReader(),d=new TextDecoder;let b='';for(;;){const{done,value}=await rd.read();if(done)break;b+=d.decode(value,{stream:true});let i;while((i=b.indexOf('\n\n'))>=0){S=JSON.parse(b.slice(6,i));b=b.slice(i+2);draw()}}}catch(e){}
+$('conn').textContent='Reconnecting';await new Promise(r=>setTimeout(r,1500))}}
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{navigator.vibrate?.(8);cmd(b.dataset.c)});
+$('seek').oninput=e=>{drag=1;$('t0').textContent=f(e.target.value/1000*S.duration);fill(e.target)};$('seek').onchange=e=>{cmd('seek',e.target.value/1000*S.duration);setTimeout(()=>drag=0,700)};
+let vt=0;$('vol').oninput=e=>{volDrag=1;fill(e.target);const n=Date.now();if(n-vt>80){vt=n;cmd('volume',+e.target.value)}};$('vol').onchange=e=>{cmd('volume',+e.target.value);setTimeout(()=>volDrag=0,700)};
+$('sid').onchange=e=>{cmd('sid',e.target.value);e.target.blur()};$('aid').onchange=e=>{cmd('aid',e.target.value);e.target.blur()};
+$('ol').onclick=()=>{$('list').classList.add('open');load(S.listVersion+':'+S.index)};$('cl').onclick=()=>$('list').classList.remove('open');
+$('pf').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/v1/pair',{method:'POST',body:JSON.stringify({pin:$('pin').value})}).catch(()=>0);if(!r){$('msg').textContent='Could not reach the PC.';return}const j=await r.json();if(!r.ok){$('msg').textContent=j.error;$('pin').select();return}tok=j.token;try{localStorage.setItem('tk',tok)}catch{}run()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('conn').textContent!='Connected')ac?.abort()});
+run();
+</script></body></html>

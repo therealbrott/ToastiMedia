@@ -1,0 +1,335 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+
+namespace ToastiMedia;
+
+/// <summary>Settings. Each section is a function that builds rows; changes apply as they are made.</summary>
+public sealed class SettingsPanel : UserControl
+{
+    readonly MainWindow _w; Settings S => _w.S;
+    readonly StackPanel _nav = new() { Spacing = 2 }, _page = new() { Spacing = 4, Margin = new(26, 20, 26, 30) };
+    readonly ScrollViewer _scroll; readonly TextBox _find = new() { PlaceholderText = "Search settings" };
+    readonly (string Name, Action Build)[] _sections; string _cur = "Look"; bool _busy;
+    Act? _capture; Button? _captureBtn;
+
+    public SettingsPanel(MainWindow w)
+    {
+        _w = w;
+        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Experimental", Experimental), ("App and data", Data)];
+        _scroll = new ScrollViewer { Content = _page };
+        _find.TextChanged += (_, _) => Build();
+        var side = new Border { Width = 200, Padding = new(12, 16), Child = Ui.Stack(12, _find, _nav) }.Res(Border.BackgroundProperty, "TSurface");
+        var close = Ui.Icon(Icons.Close, "Close settings", w.CloseSheet, 14); close.HorizontalAlignment = HorizontalAlignment.Right; close.VerticalAlignment = VerticalAlignment.Top; close.Margin = new(8);
+        Content = new Grid { ColumnDefinitions = new("Auto,*"), Children = { side, _scroll.At(1), close.At(1) } };
+        SizeChanged += (_, _) => side.Width = Bounds.Width < 640 ? 140 : 200;
+        Build();
+    }
+
+    public void Go(string s) { _find.Text = ""; _cur = s; Build(); }
+    public string Current => _cur;
+    public void Search(string t) => _find.Text = t;
+    public void RemoteChanged() { if (_cur == "Phone remote" && string.IsNullOrEmpty(_find.Text)) Build(false); }
+
+    void Build(bool animate = true)
+    {
+        if (_busy) return; _busy = true; _capture = null;
+        var q = _find.Text?.Trim() ?? "";
+        _nav.Children.Clear();
+        foreach (var (n, _) in _sections) _nav.Children.Add(Ui.Row(n, q == "" && n == _cur, () => { _busy = true; _find.Text = ""; _busy = false; _cur = n; Build(); _scroll.Offset = default; }));
+        _page.Children.Clear();
+        if (q == "") { Title(_cur); _sections.First(x => x.Name == _cur).Build(); }
+        else
+        {
+            foreach (var (n, b) in _sections)
+            {
+                int at = _page.Children.Count; b();
+                for (int i = _page.Children.Count - 1; i >= at; i--) if (_page.Children[i].Tag is not string t || !t.Contains(q, StringComparison.OrdinalIgnoreCase)) _page.Children.RemoveAt(i);
+                if (_page.Children.Count > at) _page.Children.Insert(at, Sub(n));
+            }
+            if (_page.Children.Count == 0) _page.Children.Add(Ui.Text($"No setting matches “{q}”.", "muted"));
+        }
+        _busy = false;
+    }
+
+    // Row builders
+
+    void Title(string t) { var x = Ui.Text(t, "h1"); x.Margin = new(0, 0, 40, 12); _page.Children.Add(x); }
+    static Control Sub(string t) { var x = Ui.Text(t, "h2"); x.Margin = new(0, 18, 0, 4); return x; }
+    void Head(string t) => _page.Children.Add(Sub(t));
+    void Note(string t) { var x = Ui.Text(t, "hint"); x.Margin = new(0, 2, 0, 8); x.MaxWidth = 620; x.HorizontalAlignment = HorizontalAlignment.Left; _page.Children.Add(x); }
+
+    void Row(string label, string? hint, Control c)
+    {
+        var l = Ui.Stack(1, new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }); if (hint != null) l.Children.Add(Ui.Text(hint, "hint"));
+        l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new(0, 0, 20, 0); c.VerticalAlignment = VerticalAlignment.Center;
+        Avalonia.Automation.AutomationProperties.SetName(c, label);
+        _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), MinHeight = 46, Tag = label + " " + hint, Children = { l, c.At(1) } });
+    }
+
+    void Toggle(string label, string? hint, Func<bool> get, Action<bool> set, bool look = false, Action? after = null)
+    {
+        var t = new ToggleSwitch { IsChecked = get(), OnContent = "", OffContent = "" };
+        t.IsCheckedChanged += (_, _) => { set(t.IsChecked == true); _w.Save(look); after?.Invoke(); }; Row(label, hint, t);
+    }
+
+    void Range(string label, string? hint, double min, double max, double step, Func<double> get, Action<double> set, string fmt = "0", bool look = false)
+    {
+        var v = Ui.Text(get().ToString(fmt), "num"); v.Width = 58; v.TextAlignment = TextAlignment.Right;
+        var s = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, Width = 200, Value = get() };
+        Avalonia.Automation.AutomationProperties.SetName(s, label);
+        s.ValueChanged += (_, e) => { set(Math.Round(e.NewValue, 3)); v.Text = get().ToString(fmt); _w.Save(look); };
+        Row(label, hint, Ui.Line(8, s, v));
+    }
+
+    void Choice<T>(string label, string? hint, (T Val, string Name)[] opts, Func<T> get, Action<T> set, bool look = false, Action? after = null)
+    {
+        var c = new ComboBox { Width = 210, ItemsSource = opts.Select(o => o.Name).ToList(), SelectedIndex = Array.FindIndex(opts, o => Equals(o.Val, get())) };
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex < 0) return; set(opts[c.SelectedIndex].Val); _w.Save(look); after?.Invoke(); }; Row(label, hint, c);
+    }
+
+    void Input(string label, string? hint, Func<string> get, Action<string> set, string ph = "", bool look = false)
+    {
+        var t = new TextBox { Text = get(), PlaceholderText = ph, Width = 210 };
+        void Done() { if (t.Text != get()) { set(t.Text?.Trim() ?? ""); _w.Save(look); } }
+        t.LostFocus += (_, _) => Done(); t.KeyDown += (_, e) => { if (e.Key == Key.Enter) Done(); }; Row(label, hint, t);
+    }
+
+    void Buttons(string label, string? hint, params Button[] b) => Row(label, hint, Ui.Line(6, b));
+
+    static readonly string[] Swatches = ["#F0B44C", "#FF7A2F", "#F0566B", "#C9302C", "#E77FB3", "#B38CF0", "#6AA5F2", "#3FC1C9", "#46D160", "#9CC65A", "#FFFFFF", "#000000"];
+    void Colour(string label, string? hint, Func<string> get, Action<string?> set, bool look, bool reset = true)
+    {
+        var b = new Button { Width = 74, Height = 32, BorderThickness = new(1) }.Res(Button.BorderBrushProperty, "TMuted");
+        void Paint() => b.Resources["ButtonBackground"] = b.Background = new SolidColorBrush(Color.TryParse(get(), out var c) ? c : Colors.Gray);
+        Paint();
+        var hex = new TextBox { Text = get(), Width = 232, MaxLength = 9 };
+        var sl = new[] { ("Hue", 360.0), ("Saturation", 100.0), ("Lightness", 100.0) }.Select(x => { var s = new Slider { Maximum = x.Item2, Width = 232 }; Avalonia.Automation.AutomationProperties.SetName(s, x.Item1); return s; }).ToArray();
+        bool lk = false;
+        void Sync() { lk = true; if (Color.TryParse(get(), out var c)) { var h = c.ToHsl(); sl[0].Value = h.H; sl[1].Value = h.S * 100; sl[2].Value = h.L * 100; } hex.Text = get(); lk = false; }
+        void Put(string? v) { set(v); Paint(); _w.Save(look); }
+        foreach (var s in sl) s.ValueChanged += (_, _) => { if (lk) return; var c = HslColor.FromHsl(sl[0].Value, sl[1].Value / 100, sl[2].Value / 100).ToRgb(); Put($"#{c.R:X2}{c.G:X2}{c.B:X2}"); lk = true; hex.Text = get(); lk = false; };
+        hex.TextChanged += (_, _) => { if (!lk && hex.Text is { Length: 7 } t && !t.Equals(get(), StringComparison.OrdinalIgnoreCase) && Color.TryParse(t, out _)) { Put(t.ToUpperInvariant()); } };
+        var sw = new WrapPanel { Width = 240 };
+        foreach (var x in Swatches) { var k = new Button { Width = 32, Height = 32, Margin = new(0, 0, 8, 8), Background = new SolidColorBrush(Color.Parse(x)) }; Avalonia.Automation.AutomationProperties.SetName(k, x); k.Click += (_, _) => { Put(x); Sync(); }; sw.Children.Add(k); }
+        var p = Ui.Stack(4, sw, Ui.Text("Hue", "hint"), sl[0], Ui.Text("Saturation", "hint"), sl[1], Ui.Text("Lightness", "hint"), sl[2], hex);
+        if (reset) p.Children.Add(Ui.Btn("Use theme colour", () => { Put(null); Sync(); })); p.Margin = new(6);
+        var f = new Flyout { Content = p, Placement = PlacementMode.Left }; f.Opening += (_, _) => Sync(); b.Flyout = f; Row(label, hint, b);
+    }
+
+    static (string, string)[] O(params string[] a) => a.Chunk(2).Select(x => (x[0], x[1])).ToArray();
+    static (string, string)[] Fonts(bool blank) => (blank ? new[] { ("", "Default") } : []).Concat(FontManager.Current.SystemFonts.Select(f => f.Name).Where(n => !n.StartsWith('@')).Distinct().Order().Select(n => (n, n))).ToArray();
+
+    // Sections
+
+    void Look()
+    {
+        Head("Theme");
+        var wrap = new WrapPanel { Margin = new(0, 4, 0, 8) };
+        foreach (var t in Themes.All)
+        {
+            bool on = S.Theme == t.Name; Color C(string c) => Color.Parse(c);
+            var art = new Border { Height = 58, CornerRadius = new(6), Background = new SolidColorBrush(C(t.Bg)), Padding = new(9), Child = new Grid { RowDefinitions = new("*,Auto"), Children = {
+                new Border { Width = 46, Height = 20, CornerRadius = new(4), HorizontalAlignment = HorizontalAlignment.Left, Background = new SolidColorBrush(C(t.Surface)) },
+                new Grid { ColumnDefinitions = new("3*,4*"), Children = { new Border { Height = 4, CornerRadius = new(2), Background = new SolidColorBrush(C(t.Accent)) }, new Border { Height = 4, CornerRadius = new(2), Opacity = .3, Background = new SolidColorBrush(C(t.Text)) }.At(1) } }.At(0, 1) } } };
+            var b = new Button { Width = 132, Margin = new(0, 0, 10, 10), Padding = new(6, 6, 6, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = Ui.Stack(6, art, new TextBlock { Text = t.Name, FontSize = 12.5 }) }.Cls("card"); if (on) { b.BorderThickness = new(2); b.Res(Button.BorderBrushProperty, "TAccent"); }
+            b.Click += (_, _) => { S.Theme = t.Name; S.CustomAccent = S.CustomBg = S.CustomSurface = S.CustomText = null; _w.Save(true); Build(); }; wrap.Children.Add(b);
+        }
+        _page.Children.Add(wrap);
+        Head("Your colours"); Note("Start from any theme above, then change what you like. Picking a theme resets these.");
+        var cur = () => Themes.Resolve(S);
+        Colour("Accent", null, () => cur().Accent, v => S.CustomAccent = v, true); Colour("Background", null, () => cur().Bg, v => S.CustomBg = v, true);
+        Colour("Panels", null, () => cur().Surface, v => S.CustomSurface = v, true); Colour("Text", null, () => cur().Text, v => S.CustomText = v, true);
+        Buttons("Share this look", "Copies the colours, corners and bar style as text a friend can paste.", Ui.Btn("Copy", async () => { if (TopLevel.GetTopLevel(this)?.Clipboard is { } c) { await c.SetTextAsync(Themes.Export(S)); _w.Toast("Theme copied"); } }),
+            Ui.Btn("Paste", async () => { if (TopLevel.GetTopLevel(this)?.Clipboard is { } c && await c.TryGetTextAsync() is { } t && Themes.Import(S, t)) { _w.Save(true); Build(); _w.Toast("Theme applied"); } else _w.Toast("No theme copied"); }));
+        Head("Shape");
+        Choice("Control bar", null, O("docked", "Full width", "floating", "Floating"), () => S.BarLayout, v => S.BarLayout = v, true);
+        Choice("Seek bar", null, O("line", "Line", "thick", "Thick", "wave", "Wave"), () => S.SeekStyle, v => S.SeekStyle = v, true);
+        Range("Corner roundness", null, 0, 24, 1, () => S.Radius, v => S.Radius = v, "0", true); Range("Panel opacity", null, .5, 1, .02, () => S.PanelOpacity, v => S.PanelOpacity = v, "0%", true);
+        Choice("Interface size", null, [(.85, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger"), (1.5, "Largest")], () => S.UiScale, v => S.UiScale = v, true);
+        Choice("Interface font", null, Fonts(true), () => S.Font, v => S.Font = v, true);
+        Head("Motion");
+        Toggle("Animations", "Turn off for the lightest interface.", () => S.Animations, v => S.Animations = v, true); Range("Animation speed", null, .5, 2, .1, () => S.AnimSpeed, v => S.AnimSpeed = v, "0.0x", true);
+        Head("Controls");
+        Range("Hide controls after", "Seconds without moving the mouse.", .5, 10, .5, () => S.HideDelay, v => S.HideDelay = v, "0.0 s");
+        Toggle("Show time left", null, () => S.ShowRemaining, v => S.ShowRemaining = v); Toggle("Preview pictures on the seek bar", null, () => S.Thumbnails, v => S.Thumbnails = v);
+        Toggle("Skip buttons", null, () => S.ShowSkip, v => S.ShowSkip = v, true); Toggle("Speed button", null, () => S.ShowSpeed, v => S.ShowSpeed = v, true); Toggle("Screenshot button", null, () => S.ShowShot, v => S.ShowShot = v, true);
+        Toggle("Pop-up messages", null, () => S.ToastMessages, v => S.ToastMessages = v); Choice("Messages pop up from", null, O("bottom", "Bottom", "top", "Top"), () => S.ToastSide, v => S.ToastSide = v, true);
+    }
+
+    void Playback()
+    {
+        Buttons("Light mode for slower PCs", "Switches to the fastest video quality and turns off animations, previews and effects.", Ui.Btn("Turn on", () => { S.MakeLight(); _w.Save(true); _w.Toast("Light mode is on"); Build(); }, true));
+        Toggle("Resume where I left off", null, () => S.Resume, v => S.Resume = v); Toggle("Play the next file automatically", null, () => S.AutoNext, v => S.AutoNext = v);
+        Choice("Loop", null, O("off", "Off", "all", "Whole playlist", "one", "Current file"), () => S.Loop, v => S.Loop = v); Toggle("Shuffle", null, () => S.Shuffle, v => S.Shuffle = v);
+        Toggle("Load the rest of the folder", "Opening one file also adds its neighbours to the playlist.", () => S.LoadSiblings, v => S.LoadSiblings = v);
+        Range("Speed", null, .25, 4, .05, () => S.Speed, v => S.Speed = v, "0.00x"); Toggle("Remember speed", null, () => S.RememberSpeed, v => S.RememberSpeed = v); Toggle("Keep voices natural at other speeds", null, () => S.PitchCorrection, v => S.PitchCorrection = v);
+        Range("Skip", null, 1, 60, 1, () => S.SkipShort, v => S.SkipShort = v, "0 s"); Range("Long skip", null, 10, 300, 5, () => S.SkipLong, v => S.SkipLong = v, "0 s");
+        Toggle("Exact seeking", "Lands on the precise moment. Slower on large files.", () => S.PreciseSeek, v => S.PreciseSeek = v);
+        Toggle("Start in full screen", null, () => S.StartFullscreen, v => S.StartFullscreen = v); Toggle("Pause when minimized", null, () => S.PauseOnMinimize, v => S.PauseOnMinimize = v); Toggle("Keep the screen awake", null, () => S.KeepAwake, v => S.KeepAwake = v);
+        Choice("When everything has played", null, O("nothing", "Stay open", "close", "Close ToastiMedia"), () => S.EndAction, v => S.EndAction = v);
+    }
+
+    void Video()
+    {
+        Choice("Quality", Settings.IsWeakPc ? "Automatic uses Fastest on this PC." : "Automatic uses Balanced on this PC.", O("auto", "Automatic", "potato", "Fastest", "balanced", "Balanced", "high", "Best"), () => S.Quality, v => S.Quality = v, true);
+        Choice("Hardware decoding", "Uses the graphics card. Turn off only if the picture is broken.", O("auto", "Automatic", "auto-copy", "Compatible", "no", "Off"), () => S.Hwdec, v => S.Hwdec = v);
+        Choice("Renderer", "Takes effect after a restart.", O("angle", "Direct3D (recommended)", "wgl", "OpenGL"), () => S.Renderer, v => S.Renderer = v);
+        Head("Picture");
+        Choice("Fit", null, O("fit", "Whole picture", "crop", "Crop to fill", "stretch", "Stretch to fill"), () => S.Fit, v => S.Fit = v); Choice("Aspect ratio", null, O("auto", "From the file", "16:9", "16:9", "4:3", "4:3", "21:9", "21:9", "1:1", "1:1", "9:16", "9:16"), () => S.Aspect, v => S.Aspect = v);
+        Choice("Rotation", null, [(0, "None"), (90, "90°"), (180, "180°"), (270, "270°")], () => S.Rotate, v => S.Rotate = v); Range("Zoom", null, -2, 3, .1, () => S.Zoom, v => S.Zoom = v, "0.0");
+        Range("Brightness", null, -100, 100, 1, () => S.Brightness, v => S.Brightness = v); Range("Contrast", null, -100, 100, 1, () => S.Contrast, v => S.Contrast = v); Range("Saturation", null, -100, 100, 1, () => S.Saturation, v => S.Saturation = v); Range("Gamma", null, -100, 100, 1, () => S.Gamma, v => S.Gamma = v); Range("Hue", null, -100, 100, 1, () => S.Hue, v => S.Hue = v);
+        Buttons("Reset picture", null, Ui.Btn("Reset", () => { S.Brightness = S.Contrast = S.Saturation = S.Gamma = S.Hue = S.Zoom = 0; S.Rotate = 0; S.Aspect = "auto"; S.Fit = "fit"; _w.Save(); Build(); }));
+        Head("Processing");
+        Choice("Deinterlace", "For old TV recordings with comb lines.", O("auto", "Automatic", "yes", "Always", "no", "Off"), () => S.Deinterlace, v => S.Deinterlace = v); Toggle("Smooth colour banding", null, () => S.Deband, v => S.Deband = v);
+        Choice("HDR on normal screens", null, O("auto", "Automatic", "hable", "Filmic", "bt.2390", "Accurate", "mobius", "Natural", "clip", "Clip"), () => S.ToneMap, v => S.ToneMap = v);
+        Head("Screenshots");
+        Choice("Format", null, O("png", "PNG", "jpg", "JPEG", "webp", "WebP"), () => S.ShotFormat, v => S.ShotFormat = v); Toggle("Include subtitles", null, () => S.ShotSubs, v => S.ShotSubs = v);
+        Buttons("Folder", S.ShotFolder is { Length: > 0 } f ? f : "Pictures\\ToastiMedia", Ui.Btn("Change", async () => { var r = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new()); if (r.Count > 0 && r[0].TryGetLocalPath() is { } p) { S.ShotFolder = p; _w.Save(); Build(); } }));
+    }
+
+    void Audio()
+    {
+        Choice("Output device", null, _w.P.AudioDevices().ToArray(), () => S.AudioDevice, v => S.AudioDevice = v); Choice("Speakers", null, O("auto-safe", "Automatic", "stereo", "Stereo", "mono", "Mono", "5.1", "5.1", "7.1", "7.1"), () => S.Channels, v => S.Channels = v);
+        Range("Loudest volume", "Above 100% boosts quiet files and may distort.", 100, 300, 10, () => S.VolumeMax, v => { S.VolumeMax = v; S.Volume = Math.Min(S.Volume, v); }, "0", true); Toggle("Even out loudness", "Lifts quiet speech and softens loud scenes.", () => S.Normalize, v => S.Normalize = v);
+        Range("Audio delay", "Resets when the app closes.", -5, 5, .05, () => S.AudioDelay, v => S.AudioDelay = v, "0.00 s"); Input("Preferred languages", "Language codes in order, such as en,ja.", () => S.AudioLang, v => S.AudioLang = v, "en,ja");
+        Head("Equalizer"); Toggle("Use equalizer", null, () => S.EqOn, v => S.EqOn = v);
+        var presets = new (string, double[])[] { ("Flat", new double[10]), ("Bass", [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]), ("Voices", [-4, -3, -1, 1, 3, 4, 4, 2, 0, -1]), ("Bright", [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]), ("Night", [-6, -4, -2, 0, 2, 3, 2, 0, -2, -4]) };
+        Buttons("Preset", null, presets.Select(p => Ui.Btn(p.Item1, () => { S.Eq = p.Item2.ToArray(); S.EqOn = true; _w.Save(); Build(); })).ToArray());
+        var g = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = "Equalizer bands" };
+        for (int i = 0; i < 10; i++)
+        {
+            int k = i; var hz = Player.EqBands[i]; string n = hz >= 1000 ? hz / 1000 + "k" : hz.ToString(); var s = new Slider { Orientation = Orientation.Vertical, Minimum = -12, Maximum = 12, Height = 150, Value = S.Eq[i], HorizontalAlignment = HorizontalAlignment.Center }; Avalonia.Automation.AutomationProperties.SetName(s, n + " hertz");
+            s.ValueChanged += (_, e) => { S.Eq[k] = Math.Round(e.NewValue, 1); _w.Save(); }; var t = Ui.Text(n, "hint"); t.HorizontalAlignment = HorizontalAlignment.Center; var st = Ui.Stack(2, s, t); st.Width = 38; g.Children.Add(st);
+        }
+        _page.Children.Add(g);
+    }
+
+    void Subs()
+    {
+        Toggle("Show subtitles", null, () => S.SubsOn, v => S.SubsOn = v); Toggle("Find subtitle files next to the video", null, () => S.SubAutoLoad, v => S.SubAutoLoad = v); Input("Preferred languages", "Language codes in order, such as en,ar.", () => S.SubLang, v => S.SubLang = v, "en");
+        Head("Style"); Note("Changes show on the video right away.");
+        Choice("Font", null, Fonts(false), () => S.SubFont, v => S.SubFont = v); Range("Size", null, 12, 120, 1, () => S.SubSize, v => S.SubSize = v); Toggle("Bold", null, () => S.SubBold, v => S.SubBold = v);
+        Colour("Text colour", null, () => S.SubColor, v => S.SubColor = v ?? "#FFFFFF", false, false); Colour("Outline colour", null, () => S.SubOutline, v => S.SubOutline = v ?? "#000000", false, false);
+        Range("Outline", null, 0, 8, .25, () => S.SubOutlineSize, v => S.SubOutlineSize = v, "0.0"); Range("Shadow", null, 0, 8, .5, () => S.SubShadow, v => S.SubShadow = v, "0.0"); Range("Background box", null, 0, 1, .05, () => S.SubBox, v => S.SubBox = v, "0%");
+        Range("Height on screen", "100 is the bottom edge.", 0, 100, 1, () => S.SubPos, v => S.SubPos = v); Toggle("Move up when controls show", null, () => S.SubLift, v => S.SubLift = v);
+        Toggle("Use my style everywhere", "Also restyles subtitles that bring their own design, such as anime signs.", () => S.SubOverride, v => S.SubOverride = v); Range("Delay", "Resets when the app closes.", -30, 30, .1, () => S.SubDelay, v => S.SubDelay = v, "0.0 s");
+    }
+
+    void Mouse()
+    {
+        var a = O("fullscreen", "Full screen", "play", "Play or pause", "mute", "Mute", "next", "Next", "playlist", "Show playlist", "off", "Nothing");
+        Choice("Click", null, O("pause", "Play or pause", "off", "Nothing"), () => S.Click, v => S.Click = v); Choice("Double click", null, a, () => S.DoubleClick, v => S.DoubleClick = v); Choice("Middle click", null, a, () => S.MiddleClick, v => S.MiddleClick = v);
+        Choice("Wheel", null, O("volume", "Volume", "seek", "Skip", "off", "Nothing"), () => S.Wheel, v => S.Wheel = v); Toggle("Reverse wheel direction", null, () => S.WheelInvert, v => S.WheelInvert = v); Toggle("Drag the video to move the window", null, () => S.DragWindow, v => S.DragWindow = v);
+    }
+
+    void Shortcuts()
+    {
+        Note("Click a shortcut, then press the new keys. Press Delete to leave it empty, or Escape to cancel.");
+        foreach (var a in _w.Acts)
+        {
+            Button b = null!; b = Ui.Btn(KeyText(a), () => { if (_captureBtn != null && _capture != null) _captureBtn.Content = KeyText(_capture); _capture = a; _captureBtn = b; b.Content = "Press keys"; }); b.MinWidth = 130; b.HorizontalContentAlignment = HorizontalAlignment.Center; Row(a.Label, null, b);
+        }
+        Buttons("All shortcuts", null, Ui.Btn("Restore defaults", () => { S.Keys.Clear(); _w.Rekey(); _w.Save(); Build(); }));
+    }
+    string KeyText(Act a) => _w.KeyOf(a) is { Length: > 0 } k ? Ui.Pretty(k) : "None";
+
+    /// <summary>Takes the next key press while a shortcut is being changed.</summary>
+    public bool CaptureKey(KeyEventArgs e)
+    {
+        if (_capture is not { } a || !IsEffectivelyVisible) return false;
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return true;
+        if (e.Key != Key.Escape)
+        {
+            var k = e.Key == Key.Delete ? "" : Ui.KeyName(e);
+            if (k != "") foreach (var o in _w.Acts.Where(o => o != a && _w.KeyOf(o) == k)) { S.Keys[o.Id] = ""; _w.Toast($"{Ui.Pretty(k)} moved from “{o.Label}”"); }
+            S.Keys[a.Id] = k; _w.Rekey(); _w.Save();
+        }
+        _capture = null; double y = _scroll.Offset.Y; Build(); Dispatcher.UIThread.Post(() => _scroll.Offset = new(0, y), DispatcherPriority.Background); return true;
+    }
+
+    void Phone()
+    {
+        Toggle("Phone remote", "Control playback from any phone browser on the same Wi-Fi. Nothing to install.", () => S.Remote, v => S.Remote = v, false, () => { _w.StartRemote(); Build(); });
+        if (!S.Remote) return;
+        if (_w.Remote?.Error is { } err) Note(err);
+        else if (_w.Remote is { Running: true } r)
+        {
+            var url = _w.RemoteUrl; var qr = new QrView(url + "#k=" + S.RemoteToken) { Width = 190, Height = 190 };
+            var pin = Ui.Text(r.Pin[..3] + " " + r.Pin[3..], "h1", "num"); var link = new SelectableTextBlock { Text = url, FontSize = 16 };
+            var txt = Ui.Stack(6, Ui.Text("Scan with your phone's camera", "h2"), Ui.Text("Or type this address into the phone's browser:", "hint"), link, Ui.Text("and enter this code:", "hint"), pin, Ui.Text(r.Clients == 0 ? "No phone connected" : r.Clients == 1 ? "1 phone connected" : r.Clients + " phones connected", "hint")); txt.VerticalAlignment = VerticalAlignment.Center;
+            _page.Children.Add(new Border { Padding = new(18), Margin = new(0, 8), HorizontalAlignment = HorizontalAlignment.Left, Child = Ui.Line(22, new Border { Background = Brushes.White, CornerRadius = new(8), Padding = new(10), Child = qr }, txt) }.Res(Border.BackgroundProperty, "TRaise").Res(Border.CornerRadiusProperty, "TRadius"));
+            Note("If Windows asks about network access, allow private networks. Use this only on Wi-Fi you trust, because the connection is not encrypted.");
+        }
+        Input("Name shown on the phone", null, () => S.RemoteName, v => S.RemoteName = v == "" ? "ToastiMedia" : v);
+        Input("Port", null, () => S.RemotePort.ToString(), v => { if (int.TryParse(v, out var p) && p is >= 1024 and <= 65535) { S.RemotePort = p; _w.StartRemote(); Dispatcher.UIThread.Post(() => Build()); } });
+        Buttons("Unlink all phones", "Linked phones will need to scan or enter a code again.", Ui.Btn("Unlink", () => { S.RemoteToken = RemoteServer.NewToken(); _w.Save(); _w.StartRemote(); Build(); _w.Toast("All phones unlinked"); }));
+    }
+
+    void Experimental()
+    {
+        Head("Auto captions"); Note("Writes captions from the sound using a speech model on this PC. Nothing is uploaded. It takes extra power while it works, and it can mishear.");
+        Toggle("Auto captions", "Starts by itself on videos without subtitles. You can also start it from the subtitle menu.", () => S.Captions, v => S.Captions = v, false, () => { if (S.Captions && !_w.P.Idle && !_w.P.Tracks().Any(t => t.Type == "sub")) _w.StartCaptions(); });
+        Choice("Model", "Bigger models hear better and work slower.", O("tiny", "Tiny, fastest", "base", "Base", "small", "Small, most accurate"), () => S.CaptionModel, v => S.CaptionModel = v, false, () => Build());
+        if (!File.Exists(Captions.ModelPath(S.CaptionModel)))
+        {
+            var mb = S.CaptionModel switch { "tiny" => 31, "small" => 181, _ => 57 }; Button b = null!;
+            b = Ui.Btn($"Download {mb} MB", async () => { b.IsEnabled = false; try { await Fetch(S.CaptionModel, p => Dispatcher.UIThread.Post(() => b.Content = $"{p}%")); _w.Toast("Model ready"); Build(); } catch (Exception e) { b.IsEnabled = true; b.Content = "Try again"; _w.Toast("Download failed: " + e.Message); } }, true);
+            Buttons("This model isn't on your PC yet", "From huggingface.co/ggerganov/whisper.cpp", b);
+        }
+        Choice("Spoken language", null, O("auto", "Detect", "en", "English", "ar", "Arabic", "es", "Spanish", "fr", "French", "de", "German", "it", "Italian", "pt", "Portuguese", "ru", "Russian", "tr", "Turkish", "hi", "Hindi", "ja", "Japanese", "ko", "Korean", "zh", "Chinese"), () => S.CaptionLang, v => S.CaptionLang = v);
+        Toggle("Translate to English", null, () => S.CaptionTranslate, v => S.CaptionTranslate = v); Toggle("Use the graphics card", "Falls back to the processor if it can't.", () => S.CaptionGpu, v => S.CaptionGpu = v); Range("Processor threads", "Fewer leaves more room for smooth playback.", 1, Math.Max(2, Environment.ProcessorCount), 1, () => S.CaptionThreads, v => S.CaptionThreads = (int)v);
+        Head("Effects");
+        Choice("Music visualizer", "Shown for audio files without cover art.", O("off", "Off", "spectrum", "Spectrum", "wave", "Waveform"), () => S.Visualizer, v => S.Visualizer = v); Toggle("Motion smoothing", "Blends frames to match your screen. Uses more graphics power.", () => S.Interpolation, v => S.Interpolation = v);
+    }
+
+    static async Task Fetch(string model, Action<int> progress)
+    {
+        var name = $"ggml-{model}-q5_1.bin"; var dir = Path.Combine(Settings.Dir, "models"); Directory.CreateDirectory(dir); var to = Path.Combine(dir, name);
+        using var http = new HttpClient(); using var r = await http.GetAsync("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + name, HttpCompletionOption.ResponseHeadersRead); r.EnsureSuccessStatusCode();
+        long total = r.Content.Headers.ContentLength ?? 0, done = 0; int last = -1;
+        await using (var i = await r.Content.ReadAsStreamAsync()) await using (var o = File.Create(to + ".part"))
+        {
+            var buf = new byte[1 << 17]; int n;
+            while ((n = await i.ReadAsync(buf)) > 0) { await o.WriteAsync(buf.AsMemory(0, n)); done += n; int p = total > 0 ? (int)(done * 100 / total) : 0; if (p != last) progress(last = p); }
+        }
+        if (total > 0 && done != total) throw new IOException("the connection dropped"); File.Move(to + ".part", to, true);
+    }
+
+    void Data()
+    {
+        Toggle("Remember history", "Needed for resume and the recent list. Stored only on this PC.", () => S.RememberHistory, v => S.RememberHistory = v); Buttons("History", null, Ui.Btn("Clear history", () => { History.Clear(); _w.Toast("History cleared"); }));
+        Toggle("Use one window", "New files open in the window that's already running.", () => S.SingleInstance, v => S.SingleInstance = v);
+        Buttons("Open videos with ToastiMedia", "Adds it to Windows' list of apps. You then choose it as the default yourself.", Ui.Btn("Add to Windows", () => { FileTypes.Register(); _w.Toast("Added. Pick ToastiMedia in the Windows page that opened"); }), Ui.Btn("Remove", () => { FileTypes.Unregister(); _w.Toast("Removed from Windows"); }));
+        Buttons("Settings file", "Import replaces everything here. Your phone link code is left out of exports.", Ui.Btn("Export", async () =>
+        {
+            var f = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "toastimedia-settings.json" }); if (f?.TryGetLocalPath() is not { } p) return;
+            var c = Settings.Read(S.ToJson()); c.RemoteToken = ""; c.Addons.Clear(); Settings.WriteSafe(p, c.ToJson()); _w.Toast("Settings exported");
+        }), Ui.Btn("Import", async () => { var f = await _w.Pick("Import settings", false, [".json"]); if (f.Count == 0) return; try { var n = Settings.Read(File.ReadAllText(f[0])); n.RemoteToken = S.RemoteToken; n.Addons = S.Addons; Copy(n); _w.Toast("Settings imported"); } catch { _w.Toast("That isn't a ToastiMedia settings file"); } }));
+        bool sure = false; Button rb = null!; rb = Ui.Btn("Reset everything", () => { if (!sure) { sure = true; rb.Content = "Click again to reset"; return; } Copy(new Settings { RemoteToken = S.RemoteToken, Addons = S.Addons }); _w.Toast("Settings reset"); }); Buttons("Start over", "Your addons stay.", rb);
+        Head("About"); Note($"ToastiMedia {typeof(App).Assembly.GetName().Version?.ToString(3)}. Free software under the GPL. Playback by mpv and FFmpeg, interface by Avalonia, captions by whisper.cpp.");
+    }
+
+    void Copy(Settings n)
+    {
+        foreach (var p in typeof(Settings).GetProperties().Where(p => p.CanWrite && p.GetMethod!.IsStatic == false)) p.SetValue(S, p.GetValue(n));
+        _w.Rekey(); _w.Save(true); _w.StartRemote(); Build();
+    }
+}
+
+public sealed class QrView : Control
+{
+    readonly bool[,] _m; public QrView(string text) { _m = Qr.Encode(text); Avalonia.Automation.AutomationProperties.SetName(this, "Pairing QR code"); }
+    public override void Render(DrawingContext c)
+    {
+        int n = _m.GetLength(0); double k = Math.Floor(Math.Min(Bounds.Width, Bounds.Height) / n), o = Math.Floor((Bounds.Width - k * n) / 2);
+        using var _ = c.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased });
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (_m[y, x]) c.FillRectangle(Brushes.Black, new Rect(o + x * k, o + y * k, k, k));
+    }
+}

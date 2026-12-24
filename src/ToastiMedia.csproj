@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>ToastiMedia</AssemblyName>
+    <RootNamespace>ToastiMedia</RootNamespace>
+    <Version>1.0.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationIcon>Assets\toast.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <Company>ToastiMedia</Company><Authors>ToastiMedia</Authors>
+    <TieredPGO>true</TieredPGO>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Ui\*.axaml" />
+    <EmbeddedResource Include="Assets\remote.html" LogicalName="remote.html" />
+    <EmbeddedResource Include="Assets\toast.ico" LogicalName="toast.ico" />
+    <None Include="..\native\models\*.bin" Link="models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\native\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Packages ship debug symbols and other systems' binaries that a Windows x64 build never loads. -->
+  <Target Name="TrimOutput" AfterTargets="Publish">
+    <ItemGroup>
+      <Extra Include="$(PublishDir)*.pdb" />
+      <Extra Include="$(PublishDir)runtimes\**\*.*" Exclude="$(PublishDir)runtimes\win-x64\**;$(PublishDir)runtimes\vulkan\win-x64\**;$(PublishDir)runtimes\noavx\win-x64\**" />
+    </ItemGroup>
+    <Delete Files="@(Extra)" />
+  </Target>
+</Project>

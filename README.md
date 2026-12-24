@@ -1,0 +1,50 @@
+# ToastiMedia
+
+A fast, themeable video player for Windows that plays almost anything.
+
+## Install
+
+1. Download `ToastiMedia-win-x64.zip` from Releases and extract it, for example into Documents.
+2. Open `ToastiMedia.exe`. There is nothing else to install.
+
+Windows may warn that the publisher is unknown, because the app isn't signed. Works on 64-bit Windows 10 and 11.
+
+To make it your default player, use Settings, App and data, Open videos with ToastiMedia.
+
+**Slower PC?** ToastiMedia picks light settings by itself on PCs with 4 or fewer processor threads or under about 6 GB of memory. You can switch them on yourself in Settings, Playback, Light mode.
+
+## What it does
+
+- **Formats:** MP4, MKV, WebM, MOV, AVI, WMV, FLV, MPEG, TS, VOB, 3GP, OGV, GIF, MP3, FLAC and many more, with hardware decoding.
+- **Playlists:** open files, folders, M3U, M3U8, PLS and XSPF. Shuffle, loop, sort, filter and save.
+- **Subtitles:** loads matching files by itself, or drop one on the window. Full control of style, position and delay. Press V to turn them off.
+- **Look:** ten themes, custom colours you can share as text, docked or floating controls, three seek bar styles, adjustable animations.
+- **Picture and sound:** picture controls, crop, rotate, zoom, 10-band equalizer, loudness levelling, speed from 0.1x to 8x.
+- **Phone remote:** scan a code and control playback from a phone browser on the same Wi-Fi. Off until you turn it on.
+- **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent streams are not supported.
+- **Auto captions (experimental):** written on your PC by a speech model, with nothing uploaded. Off until you turn it on.
+
+## Main shortcuts
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| Space | Play or pause | F | Full screen |
+| Left, Right | Skip 5 s | Shift + Left, Right | Skip 30 s |
+| Up, Down | Volume | M | Mute |
+| V | Subtitles on or off | G, H | Subtitle delay |
+| [ and ] | Speed | , and . | Step one frame |
+| N, P | Next, previous | L | Repeat a section |
+| Ctrl + O | Open files | Ctrl + P | Playlist |
+| F2 | Settings | F3 | Phone remote |
+
+All of them can be changed in Settings, Shortcuts.
+
+## Your data
+
+Settings, history and captions stay in `%APPDATA%\ToastiMedia`. To keep them beside the app instead, for example on a USB stick, put an empty file named `portable` next to `ToastiMedia.exe`. The app goes online only for links you open, addons you add and caption models you choose to download.
+
+## Build it yourself
+
+Install the .NET 10 SDK and 7-Zip, then run `powershell -ExecutionPolicy Bypass -File build.ps1`. Keep the project in a short path.
+
+Licensed under GPL v3. See NOTICE.md for the software it's built on.

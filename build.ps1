@@ -1,0 +1,29 @@
+# Builds ToastiMedia into dist\ToastiMedia and dist\ToastiMedia-win-x64.zip.
+# Needs the .NET 10 SDK and 7-Zip. The video engine and speech model are downloaded once and checked against known hashes.
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$native = Join-Path $root 'native'
+$7z = @('C:\Program Files\7-Zip\7z.exe', '7z') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+$dotnet = @("$env:USERPROFILE\.dotnet\dotnet.exe", 'dotnet') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+
+function Get-Checked($url, $file, $sha) {
+    if (-not (Test-Path $file)) { Write-Host "Downloading $(Split-Path $file -Leaf)"; $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest $url -OutFile $file -UseBasicParsing }
+    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha) { Remove-Item $file; throw "$file did not match its expected hash and was deleted." }
+}
+
+New-Item -ItemType Directory -Force "$native\models" | Out-Null
+if (-not (Test-Path "$native\libmpv-2.dll")) {
+    Get-Checked 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-24-af4a2cd749/mpv-dev-x86_64-20261224-git-af4a2cd749.7z' "$native\mpv.7z" 'ead8b771123d1b2178dd9ecf5d6967b568e021f3be1a6fee94f2d7110e85fa43'
+    & $7z e "$native\mpv.7z" "-o$native" libmpv-2.dll -y -bso0
+}
+Get-Checked 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin' "$native\models\ggml-base-q5_1.bin" '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898'
+
+$out = Join-Path $root 'dist\ToastiMedia'
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+& $dotnet publish "$root\src\ToastiMedia.csproj" -c Release -o $out -nologo -v q -m:1 -nodeReuse:false -p:UseSharedCompilation=false -p:PublishReadyToRun=true
+if ($LASTEXITCODE) { throw 'Build failed' }
+Copy-Item "$root\LICENSE", "$root\NOTICE.md" $out
+$zip = "$root\dist\ToastiMedia-win-x64.zip"
+if (Test-Path $zip) { Remove-Item $zip }
+& $7z a $zip $out -mx=5 -bso0 -bsp0
+Write-Host "Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
