@@ -60,8 +60,8 @@ Install the .NET 10 SDK, 7-Zip and [NSIS](https://nsis.sourceforge.io), then run
 
 | Who | What | Share |
 |---|---|---|
-| [@therealbrott](https://github.com/therealbrott) | Creator: the idea, features, design decisions, coding, testing and publishing | 40% |
-| Claude | Coding, to their direction | 60% |
+| [@therealbrott](https://github.com/therealbrott) | Creator: the idea, features, design decisions, coding, testing and publishing | 37% |
+| Claude | Coding, to their direction | 63% |
 
 Shares are a rough estimate of the whole project, not a count of lines.
 
