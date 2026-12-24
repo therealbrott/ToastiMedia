@@ -38,6 +38,6 @@ Remove-Item "$root\dist\ToastiMedia-Setup-*.exe"
 $setup = "$root\dist\ToastiMedia-Setup-$version.exe"
 $nsis = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", 'makensis') + @(Get-ChildItem "$env:LOCALAPPDATA\electron-builder\Cache" -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue | ForEach-Object FullName) | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
 if (-not $nsis) { throw 'NSIS is missing. Get it free from https://nsis.sourceforge.io' }
-& $nsis /V2 /WX "/DVERSION=$version" "/DSOURCE=$out" "/DOUTPUT=$setup" "/DROOT=$root" "$root\installer.nsi"
+& $nsis /V2 /WX "/DVERSION=$version" "/DSOURCE=$out" "/DOUTPUT=$setup" "/DROOT=$root" "$root\installer\setup.nsi"
 if ($LASTEXITCODE) { throw 'The Setup file could not be made' }
 Write-Host "Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB) and $(Split-Path $setup -Leaf) ($([math]::Round((Get-Item $setup).Length / 1MB)) MB). Release tag: v$version"

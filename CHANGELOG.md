@@ -1,3 +1,15 @@
+## 1.2.2
+
+**New**
+- ToastiMedia is now a full Windows media source. The taskbar, volume pop-up and lock screen show the title, artist, cover and position, and can play, pause, skip and seek
+- Hotkeys that work everywhere, even in a game. Choose your own for any action in Settings > Shortcuts, or use the ready-made set
+- More mouse shortcuts: right click, the two side buttons, and the wheel with Ctrl or Shift. Settings > Mouse
+- The seek bar is now a baguette that forms as you watch. It's optional: turn it off when asked, or later in Settings > Look > Seek bar
+- The seek and volume bars glow like a toaster, hotter as they fill. Settings > Look > Toaster heat
+
+**Changed**
+- The Setup window now matches the app
+
 ## 1.2.1
 
 **New**

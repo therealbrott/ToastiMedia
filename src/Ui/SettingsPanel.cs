@@ -153,7 +153,8 @@ public sealed class SettingsPanel : UserControl
             Ui.Btn("Paste", async () => { if (TopLevel.GetTopLevel(this)?.Clipboard is { } c && await c.TryGetTextAsync() is { } t && Themes.Import(S, t)) { _w.Save(true); Build(); _w.Toast("Theme applied"); } else _w.Toast("No theme copied"); }));
         Head("Shape");
         Choice("Control bar", null, O("docked", "Full width", "floating", "Floating"), () => S.BarLayout, v => S.BarLayout = v, true);
-        Choice("Seek bar", null, O("line", "Line", "thick", "Thick", "wave", "Wave"), () => S.SeekStyle, v => S.SeekStyle = v, true);
+        Choice("Seek bar", null, O("line", "Line", "thick", "Thick", "wave", "Wave", "bread", "Bread"), () => S.SeekStyle, v => { S.SeekStyle = v; _w.EndBread(true); }, true);
+        Toggle("Toaster heat", "The seek and volume bars glow hotter as they fill. Off uses the plain accent colour.", () => S.Heat, v => S.Heat = v, true);
         Range("Corner roundness", null, 0, 24, 1, () => S.Radius, v => S.Radius = v, "0", true); Range("Panel opacity", null, .5, 1, .02, () => S.PanelOpacity, v => S.PanelOpacity = v, "0%", true);
         Choice("Interface size", null, [(.85, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger"), (1.5, "Largest")], () => S.UiScale, v => S.UiScale = v, true);
         Choice("Interface font", null, Fonts(true), () => S.Font, v => S.Font = v, true);
@@ -227,34 +228,57 @@ public sealed class SettingsPanel : UserControl
 
     void Mouse()
     {
-        var a = O("fullscreen", "Full screen", "play", "Play or pause", "mute", "Mute", "next", "Next", "playlist", "Show playlist", "off", "Nothing");
-        Choice("Click", null, O("pause", "Play or pause", "off", "Nothing"), () => S.Click, v => S.Click = v); Choice("Double click", null, a, () => S.DoubleClick, v => S.DoubleClick = v); Choice("Middle click", null, a, () => S.MiddleClick, v => S.MiddleClick = v);
-        Choice("Wheel", null, O("volume", "Volume", "seek", "Skip", "off", "Nothing"), () => S.Wheel, v => S.Wheel = v); Toggle("Reverse wheel direction", null, () => S.WheelInvert, v => S.WheelInvert = v); Toggle("Drag the video to move the window", null, () => S.DragWindow, v => S.DragWindow = v);
+        var a = _w.Acts.Select(x => (x.Id, x.Label)).Prepend(("off", "Nothing")).ToArray(); var wheel = O("volume", "Volume", "seek", "Skip", "speed", "Speed", "zoom", "Zoom", "switch", "Next or previous", "off", "Nothing");
+        Choice("Click", null, O("pause", "Play or pause", "off", "Nothing"), () => S.Click, v => S.Click = v); Choice("Double click", null, a, () => S.DoubleClick, v => S.DoubleClick = v); Choice("Middle click", null, a, () => S.MiddleClick, v => S.MiddleClick = v); Choice("Right click", null, a, () => S.RightClick, v => S.RightClick = v);
+        Choice("Back side button", "The buttons under your thumb, if your mouse has them.", a, () => S.SideBack, v => S.SideBack = v); Choice("Forward side button", null, a, () => S.SideForward, v => S.SideForward = v);
+        Choice("Wheel", null, wheel, () => S.Wheel, v => S.Wheel = v); Choice("Wheel with Ctrl held", null, wheel, () => S.WheelCtrl, v => S.WheelCtrl = v); Choice("Wheel with Shift held", null, wheel, () => S.WheelShift, v => S.WheelShift = v);
+        Toggle("Reverse wheel direction", null, () => S.WheelInvert, v => S.WheelInvert = v); Toggle("Drag the video to move the window", null, () => S.DragWindow, v => S.DragWindow = v);
     }
 
     void Shortcuts()
     {
-        Note("Click a shortcut, then press the new keys. Press Delete to leave it empty, or Escape to cancel.");
+        Note("Click a box, then press the new keys. Press Delete to leave it empty, or Escape to cancel.");
+        Toggle("Hotkeys that work everywhere", "The right-hand boxes work while you're in a game or another app.", () => S.HotkeysOn, v => S.HotkeysOn = v, false, () => { _w.Rekey(); Build(); });
+        if (S.HotkeysOn) Buttons("Ready-made hotkeys", "Ctrl+Alt with Space, the arrows, M for mute and T to show or hide.", Ui.Btn("Use these", () => { foreach (var (i, k) in Suggested) S.Hotkeys[i] = k; Redo(); }), Ui.Btn("Clear all", () => { S.Hotkeys.Clear(); Redo(); }));
+        Control Col(string t) { var x = Ui.Text(t, "hint"); x.Width = 150; ((TextBlock)x).TextAlignment = TextAlignment.Center; return x; }
+        if (S.HotkeysOn) Row("", null, Ui.Line(6, Col("In ToastiMedia"), Col("Everywhere")));
         foreach (var a in _w.Acts)
         {
-            Button b = null!; b = Ui.Btn(KeyText(a), () => { if (_captureBtn != null && _capture != null) _captureBtn.Content = KeyText(_capture); _capture = a; _captureBtn = b; b.Content = "Press keys"; }); b.MinWidth = 130; b.HorizontalContentAlignment = HorizontalAlignment.Center; Row(a.Label, null, b);
+            Button Box(bool every)
+            {
+                Button b = null!; b = Ui.Btn(KeyText(a, every), () => { if (_captureBtn != null && _capture != null) _captureBtn.Content = KeyText(_capture, _captureEvery); (_capture, _captureEvery, _captureBtn) = (a, every, b); b.Content = "Press keys"; }); b.Width = 150; b.HorizontalContentAlignment = HorizontalAlignment.Center;
+                Avalonia.Automation.AutomationProperties.SetName(b, a.Label + (every ? ", everywhere" : "")); return b;
+            }
+            bool taken = S.HotkeysOn && _w.Hot?.Taken.Contains(a.Id) == true;
+            Row(a.Label, taken ? "Another app already uses this hotkey, so pick a different one." : null, S.HotkeysOn ? Ui.Line(6, Box(false), Box(true)) : Box(false));
         }
-        Buttons("All shortcuts", null, Ui.Btn("Restore defaults", () => { S.Keys.Clear(); _w.Rekey(); _w.Save(); Build(); }));
+        Buttons("All shortcuts", null, Ui.Btn("Restore defaults", () => { S.Keys.Clear(); Redo(); }));
     }
-    string KeyText(Act a) => _w.KeyOf(a) is { Length: > 0 } k ? Ui.Pretty(k) : "None";
+    static readonly (string, string)[] Suggested = [("play", "Ctrl+Alt+Space"), ("next", "Ctrl+Alt+Right"), ("previous", "Ctrl+Alt+Left"), ("volup", "Ctrl+Alt+Up"), ("voldown", "Ctrl+Alt+Down"), ("mute", "Ctrl+Alt+M"), ("show", "Ctrl+Alt+T")];
+    bool _captureEvery;
+    /// <summary>Applies changed shortcuts and redraws the page where it was.</summary>
+    void Redo() { _capture = null; _w.Rekey(); _w.Save(); double y = _scroll.Offset.Y; Build(); Dispatcher.UIThread.Post(() => _scroll.Offset = new(0, y), DispatcherPriority.Background); }
+    string KeyText(Act a, bool every) => (every ? S.Hotkeys.GetValueOrDefault(a.Id) : _w.KeyOf(a)) is { Length: > 0 } k ? Ui.Pretty(k) : "None";
 
     /// <summary>Takes the next key press while a shortcut is being changed.</summary>
     public bool CaptureKey(KeyEventArgs e)
     {
-        if (_capture is not { } a || !IsEffectivelyVisible) return false;
+        if (_capture == null || !IsEffectivelyVisible) return false;
         if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return true;
-        if (e.Key != Key.Escape)
-        {
-            var k = e.Key == Key.Delete ? "" : Ui.KeyName(e);
-            if (k != "") foreach (var o in _w.Acts.Where(o => o != a && _w.KeyOf(o) == k)) { S.Keys[o.Id] = ""; _w.Toast($"{Ui.Pretty(k)} moved from “{o.Label}”"); }
-            S.Keys[a.Id] = k; _w.Rekey(); _w.Save();
-        }
-        _capture = null; double y = _scroll.Offset.Y; Build(); Dispatcher.UIThread.Post(() => _scroll.Offset = new(0, y), DispatcherPriority.Background); return true;
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None) { Redo(); return true; }
+        return CaptureText(e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None ? "" : (_captureEvery && e.KeyModifiers.HasFlag(KeyModifiers.Meta) ? "Win+" : "") + Ui.KeyName(e));
+    }
+
+#if TESTHOOK
+    public bool CaptureTest(string id, bool every, string k) { (_capture, _captureEvery) = (_w.Acts.First(a => a.Id == id), every); return CaptureText(k); }
+#endif
+
+    public bool CaptureText(string k)
+    {
+        if (_capture is not { } a || !IsEffectivelyVisible) return false; var map = _captureEvery ? S.Hotkeys : S.Keys;
+        if (_captureEvery && k != "" && Hotkeys.Parse(k) == null) { _w.Toast("Hold Ctrl, Alt or Win as well, so typing still works in other apps"); return true; }
+        if (k != "") foreach (var o in _w.Acts.Where(o => o != a && (_captureEvery ? S.Hotkeys.GetValueOrDefault(o.Id) : _w.KeyOf(o)) == k)) { map[o.Id] = ""; _w.Toast($"{Ui.Pretty(k)} moved from “{o.Label}”"); }
+        map[a.Id] = k; Redo(); return true;
     }
 
     void Phone()
@@ -294,7 +318,8 @@ public sealed class SettingsPanel : UserControl
         Toggle("Remember window size and place", null, () => S.RememberPlace, v => S.RememberPlace = v);
         Toggle("Remember the queue", "Your playlist is there again when ToastiMedia starts.", () => S.KeepQueue, v => S.KeepQueue = v);
         Toggle("Remember what I played last", "Press play after starting to continue it.", () => S.KeepLast, v => S.KeepLast = v);
-        Toggle("Keyboard and headset media buttons", "Also shows what's playing in Windows' volume pop-up. Changes the next time ToastiMedia starts.", () => S.MediaKeys, v => S.MediaKeys = v);
+        Toggle("Show in Windows' media controls", "The taskbar, volume pop-up, lock screen, and keyboard and headset buttons can show and control what's playing.", () => S.MediaKeys, v => S.MediaKeys = v, false, () => { _w.StartMedia(); Build(); });
+        if (S.MediaKeys) Toggle("Show a picture there", "The album cover, or a frame from the video.", () => S.MediaPicture, v => S.MediaPicture = v, false, _w.StartMedia);
         Buttons("Mini player", "A small window that stays on top. Ctrl+M switches it on and off.", Ui.Btn("Open", () => { _w.CloseSheet(); _w.Do("mini"); }));
     }
 
@@ -426,7 +451,7 @@ public sealed class SettingsPanel : UserControl
     /// <summary>Things a settings file from someone else must not decide, and that say something about this PC.</summary>
     internal static void Keep(Settings from, Settings to)
     {
-        foreach (var k in new[] { "RemoteToken", "Addons", "Remote", "RemotePort", "RemoteName", "Updates", "WebExtensions", "WebOwnExtensions", "WebExtensionIds", "TorrentFolder", "ShotFolder", "AudioDevice" })
+        foreach (var k in new[] { "RemoteToken", "Addons", "Remote", "RemotePort", "RemoteName", "Updates", "WebExtensions", "WebOwnExtensions", "WebExtensionIds", "TorrentFolder", "ShotFolder", "AudioDevice", "BreadAsked", "BeforeBread" })
         { var p = typeof(Settings).GetProperty(k)!; p.SetValue(to, p.GetValue(from)); }
     }
 

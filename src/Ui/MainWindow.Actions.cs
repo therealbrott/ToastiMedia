@@ -55,11 +55,12 @@ public sealed partial class MainWindow
         A("ontop", "Keep on top", "T", () => { S.OnTop = !S.OnTop; Save(); Toast(S.OnTop ? "Staying on top" : "No longer on top"); });
         A("info", "File details", "I", Info);
         A("mini", "Mini player", "Ctrl+M", ToggleMini); A("tray", "Hide to tray", "Ctrl+Shift+M", HideToTray);
+        A("show", "Show or hide ToastiMedia", "", () => { if (_hidden || WindowState == WindowState.Minimized || !IsActive) ShowWindow(); else MinimizeOrTray(); });
         A("quit", "Quit", "Ctrl+Q", Quit);
         Rekey();
     }
 
-    public void Rekey() { _byKey.Clear(); foreach (var a in Acts) { var k = KeyOf(a); if (k != "") _byKey[k] = a; } }
+    public void Rekey() { _byKey.Clear(); foreach (var a in Acts) { var k = KeyOf(a); if (k != "") _byKey[k] = a; } _hot?.Set(S.HotkeysOn ? S.Hotkeys : []); }
     public string KeyOf(Act a) => S.Keys.TryGetValue(a.Id, out var k) ? k : a.Key;
     public void Do(string id) { if (!WebDo(id)) Run(id); }
     void Run(string id) => Acts.FirstOrDefault(a => a.Id == id)?.Run();
@@ -363,16 +364,28 @@ public sealed partial class MainWindow
 
     void Wheel(object? _, PointerWheelEventArgs e)
     {
-        if (e.Handled || S.Wheel == "off" || Fx.IsShown(_sheet)) return;
-        double d = e.Delta.Y * (S.WheelInvert ? -1 : 1); if (Math.Abs(d) < .01) return;
-        if (S.Wheel == "seek") Skip(Math.Sign(d) * S.SkipShort); else SetVolume(S.Volume + Math.Sign(d) * 5);
+        var what = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? S.WheelCtrl : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? S.WheelShift : S.Wheel;
+        if (e.Handled || what == "off" || Fx.IsShown(_sheet)) return;
+        double d = (e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X) * (S.WheelInvert ? -1 : 1); if (Math.Abs(d) < .01) return;
+        int up = Math.Sign(d);
+        switch (what)
+        {
+            case "seek": Skip(up * S.SkipShort); break;
+            case "speed": SetSpeed(S.Speed + up * .1); break;
+            case "zoom": Do(up > 0 ? "zoomin" : "zoomout"); break;
+            case "switch": if (Environment.TickCount64 - _wheelAt > 350) { _wheelAt = Environment.TickCount64; Do(up > 0 ? "previous" : "next"); } break;
+            default: SetVolume(S.Volume + up * 5); break;
+        }
         e.Handled = true;
     }
+
+    long _wheelAt;
 
     void Press(object? sender, PointerPressedEventArgs e)
     {
         var p = e.GetCurrentPoint(this).Properties; Focus();
-        if (p.IsMiddleButtonPressed && S.MiddleClick != "off") { Do(S.MiddleClick); return; }
+        var other = p.PointerUpdateKind switch { PointerUpdateKind.MiddleButtonPressed => S.MiddleClick, PointerUpdateKind.RightButtonPressed => S.RightClick, PointerUpdateKind.XButton1Pressed => S.SideBack, PointerUpdateKind.XButton2Pressed => S.SideForward, _ => null };
+        if (other != null) { if (other != "off") { e.Handled = true; Do(other); } return; }
         if (!p.IsLeftButtonPressed) return;
 #if TESTHOOK
         Console.WriteLine($"press n={e.ClickCount} t={e.Timestamp % 100000} acted={_clickActed}");

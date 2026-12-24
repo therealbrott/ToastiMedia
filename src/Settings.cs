@@ -86,7 +86,8 @@ public sealed class Settings
     public double PanelOpacity { get; set; } = 1;
     public string Font { get; set; } = "";
     public string BarLayout { get; set; } = "docked";    // docked | floating
-    public string SeekStyle { get; set; } = "line";      // line | thick | wave
+    public bool Heat { get; set; } = true;              // seek and volume bars glow like a toaster
+    public string SeekStyle { get; set; } = "bread";     // line | thick | wave | bread
     public bool Animations { get; set; } = true;
     public double AnimSpeed { get; set; } = 1;
     public double HideDelay { get; set; } = 2.5;
@@ -101,13 +102,21 @@ public sealed class Settings
 
     // Input
     public string Wheel { get; set; } = "volume";        // volume | seek | off
+    public string WheelCtrl { get; set; } = "speed";
+    public string WheelShift { get; set; } = "seek";
     public bool WheelInvert { get; set; }
     public string Click { get; set; } = "pause";         // pause | off
     public string DoubleClick { get; set; } = "fullscreen";
     public string MiddleClick { get; set; } = "mute";
+    public string RightClick { get; set; } = "off";
+    public string SideBack { get; set; } = "previous";
+    public string SideForward { get; set; } = "next";
     public bool DragWindow { get; set; } = true;
     public bool SingleInstance { get; set; } = true;
     public Dictionary<string, string> Keys { get; set; } = new();
+    /// <summary>Shortcuts that also work while another app is in front.</summary>
+    public Dictionary<string, string> Hotkeys { get; set; } = new();
+    public bool HotkeysOn { get; set; } = true;
 
     // Phone remote
     public bool Remote { get; set; }
@@ -148,6 +157,10 @@ public sealed class Settings
     public bool KeepQueue { get; set; } = true;
     public bool KeepLast { get; set; } = true;
     public bool MediaKeys { get; set; } = true;
+    public bool MediaPicture { get; set; } = true;
+    /// <summary>The bread bar was offered. Until then, the style to go back to.</summary>
+    public bool BreadAsked { get; set; }
+    public string? BeforeBread { get; set; }
 
     // Browser
     public bool WebLast { get; set; } = true;
@@ -187,7 +200,7 @@ public sealed class Settings
     {
         var s = JsonSerializer.Deserialize<Settings>(json) ?? new();
         if (s.Eq is not { Length: 10 }) s.Eq = new double[10];
-        s.Keys ??= new(); s.Addons ??= new(); s.WebExtensions ??= new(); s.WebOwnExtensions ??= new(); s.WebExtensionIds ??= new();
+        s.Keys ??= new(); s.Hotkeys ??= new(); s.Addons ??= new(); s.WebExtensions ??= new(); s.WebOwnExtensions ??= new(); s.WebExtensionIds ??= new();
         return s;
     }
 
@@ -197,7 +210,7 @@ public sealed class Settings
     public void MakeLight()
     {
         Quality = "potato"; Animations = false; Thumbnails = false; Deband = false;
-        Interpolation = false; Visualizer = "off"; SeekStyle = "line"; PanelOpacity = 1;
+        Interpolation = false; Visualizer = "off"; PanelOpacity = 1;
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);

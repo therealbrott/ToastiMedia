@@ -70,6 +70,7 @@ public sealed partial class MainWindow : Window
         _webBtn = Ui.Icon(Icons.Globe, "Mini browser", () => Do("browser"));
         _downBtn = Ui.Icon(Icons.Down, "Downloads", () => Do("downloads"));
         _pinBtn = Ui.Icon(Icons.Pin, "Keep on top", () => Do("ontop"), 16);
+        _vol.ValueChanged += (_, _) => VolColour();
         _vol.ValueChanged += (_, e) => { if (Math.Abs(S.Volume - e.NewValue) > .4) SetVolume(e.NewValue, false); };
         Avalonia.Automation.AutomationProperties.SetName(_vol, "Volume");
 
@@ -244,15 +245,22 @@ public sealed partial class MainWindow : Window
         if (!fl) { _bar.BorderThickness = default; } else _bar.ClearValue(Border.BorderThicknessProperty);
         _side.Margin = new(0, 44, 12, fl ? 124 : 112);
         _toasts.VerticalAlignment = S.ToastSide == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom; _toasts.Margin = S.ToastSide == "top" ? new(20, 56, 20, 0) : new(20, 0, 20, 126);
-        _seek.Style2 = S.SeekStyle; _seek.InvalidateVisual();
+        _seek.Style2 = S.SeekStyle; _seek.Heat = S.Heat; _seek.InvalidateVisual();
         _scaler.LayoutTransform = Math.Abs(S.UiScale - 1) < .01 ? null : new ScaleTransform(S.UiScale, S.UiScale);
         Topmost = S.OnTop || _mini; _pinBtn.Classes.Set("on", S.OnTop);
         _vol.Maximum = Math.Max(100, S.VolumeMax); _vol.Value = S.Volume;
         _tick.Interval = TimeSpan.FromMilliseconds(S.Quality == "potato" ? 250 : 100);
-        // On the bar the accent means progress or "on", so the volume slider stays in the text colour.
-        var ink = new SolidColorBrush(Color.Parse(Themes.Current.Text));
-        foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" }) _vol.Resources[k] = ink;
+        var fill = S.Heat || Themes.Bread ? Themes.HeatBrush(_vol.Width) : new SolidColorBrush(Color.Parse(Themes.Current.Text));
+        foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed" }) _vol.Resources[k] = fill;
+        VolColour();
         FrameColour(); Reflow();
+    }
+
+    /// <summary>The volume handle takes the colour the bar has reached.</summary>
+    void VolColour()
+    {
+        var c = S.Heat || Themes.Bread ? Themes.HeatAt(_vol.Value / Math.Max(1, _vol.Maximum)) : Color.Parse(Themes.Current.Text); if (_vol.Resources.TryGetValue("SliderThumbBackground", out var o) && o is SolidColorBrush b && b.Color == c) return;
+        var ink = new SolidColorBrush(c); foreach (var k in new[] { "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" }) _vol.Resources[k] = ink;
     }
 
     /// <summary>Drops the least important buttons first as the window narrows.</summary>

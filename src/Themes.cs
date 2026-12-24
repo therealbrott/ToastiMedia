@@ -44,12 +44,38 @@ public static class Themes
     public static Color Mix(Color a, Color b, double t) => Color.FromRgb(
         (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
 
+    public static readonly Color Dough = Color.Parse("#F3E3C2");
+    /// <summary>The Bread bar style is on, so bars bake from dough to crust instead of heating up.</summary>
+    public static bool Bread { get; private set; }
+
+    /// <summary>A toaster warming up, from ember to white hot. Themes with another accent heat up in their own colour, and light themes stop at orange so the hot end stays visible.</summary>
+    public static (double At, Color C)[] HeatStops(ThemeDef t)
+    {
+        if (Bread) return [(0, Dough), (.35, Color.Parse("#E3B46C")), (.7, Color.Parse("#C98338")), (1, Color.Parse("#A65B1F"))];
+        var ac = Color.Parse(t.Accent); var h = ac.ToHsl(); bool dark = Luma(Color.Parse(t.Bg)) < .35;
+        if (h.H is >= 8 and <= 65 && h.S > .4)
+            return dark ? [(0, Color.Parse("#B42A10")), (.4, Color.Parse("#F0561D")), (.75, h.H > 30 ? ac : Color.Parse("#F9A03F")), (1, Color.Parse("#FFE7A3"))] : [(0, Color.Parse("#8E240E")), (.5, Color.Parse("#C9450C")), (1, Color.Parse("#EF8A1B"))];
+        return [(0, Mix(ac, Colors.Black, .45)), (.6, ac), (1, dark ? Mix(ac, Colors.White, .55) : Mix(ac, Colors.White, .2))];
+    }
+
+    /// <summary>The heat spread over a bar of this width, so a fuller bar reaches a hotter colour.</summary>
+    public static IBrush HeatBrush(double width)
+    {
+        var b = new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Absolute), EndPoint = new(Math.Max(1, width), 0, RelativeUnit.Absolute) };
+        foreach (var (at, c) in HeatStops(Current)) b.GradientStops.Add(new(c, at)); return b.ToImmutable();
+    }
+
+    public static Color HeatAt(double x)
+    {
+        var s = HeatStops(Current); for (int i = 1; i < s.Length; i++) if (x <= s[i].At) return Mix(s[i - 1].C, s[i].C, Math.Clamp((x - s[i - 1].At) / (s[i].At - s[i - 1].At), 0, 1)); return s[^1].C;
+    }
+
     static Color Alpha(Color c, double a) => Color.FromArgb((byte)(Math.Clamp(a, 0, 1) * 255), c.R, c.G, c.B);
 
     public static void Apply(Settings s)
     {
         var app = Application.Current!;
-        var t = Current = Resolve(s);
+        var t = Current = Resolve(s); Bread = s.SeekStyle == "bread";
         Color bg = Color.Parse(t.Bg), sf = Color.Parse(t.Surface), tx = Color.Parse(t.Text), ac = Color.Parse(t.Accent);
         bool dark = Luma(bg) < 0.35;
         app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
@@ -101,7 +127,7 @@ public static class Themes
             (s.CustomBg, s.CustomSurface, s.CustomText, s.CustomAccent) = (t.Bg, t.Surface, t.Text, t.Accent);
             s.Radius = Math.Clamp(t.Radius, 0, 24);
             if (t.BarLayout is "docked" or "floating") s.BarLayout = t.BarLayout;
-            if (t.SeekStyle is "line" or "thick" or "wave") s.SeekStyle = t.SeekStyle;
+            if (t.SeekStyle is "line" or "thick" or "wave" or "bread") s.SeekStyle = t.SeekStyle;
             return true;
         }
         catch { return false; }

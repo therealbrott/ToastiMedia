@@ -19,14 +19,15 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 - **Formats:** MP4, MKV, WebM, MOV, AVI, WMV, FLV, MPEG, TS, VOB, 3GP, OGV, GIF, MP3, FLAC and many more, with hardware decoding.
 - **Playlists:** open files, folders, M3U, M3U8, PLS and XSPF. Shuffle, loop, sort, filter and save.
 - **Subtitles:** loads matching files by itself, or drop one on the window. Full control of style, position and delay. Press V to turn them off.
-- **Look:** ten themes, custom colours you can share as text, docked or floating controls, three seek bar styles, adjustable animations.
+- **Look:** ten themes, custom colours you can share as text, docked or floating controls, four seek bar styles (one is a baguette), adjustable animations.
 - **Picture and sound:** picture controls, crop, rotate, zoom, 10-band equalizer, loudness levelling, speed from 0.1x to 8x.
 - **Phone remote:** scan a code and control playback from a phone browser on the same Wi-Fi. Off until you turn it on.
 - **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent results from addons are not played.
 - **Updates itself:** checks GitHub when it starts and downloads only what changed. You can switch it to only tell you, or off. How it works: [docs/UPDATES.md](docs/UPDATES.md).
 - **Mini browser:** YouTube, OSN+ or any site, with optional uBlock Origin Lite, SponsorBlock and Dark Reader. It uses the Edge engine already in Windows and no memory until you open it.
 - **Remembers:** your queue, last video and history, each with its own off switch.
-- **Fits into Windows:** hide in the tray, start with Windows, keyboard and headset media buttons, a mini player (`Ctrl+M`), a sleep timer, and themes that follow Windows' light and dark mode.
+- **Your own controls:** change every shortcut, add hotkeys that work inside games and other apps, and pick what each mouse button and the wheel do.
+- **Fits into Windows:** the taskbar, volume pop-up and lock screen show what's playing, with its cover, and can control it. Hide in the tray, start with Windows, keyboard and headset media buttons, a mini player (`Ctrl+M`), a sleep timer, and themes that follow Windows' light and dark mode.
 - **Your own torrents:** open a .torrent file or paste a magnet link, choose the files you want, and play video or music while it downloads. Press `Ctrl+D`. Other people in a torrent can see your internet address, so only add things you have the right to share.
 - **Auto captions (experimental):** written on your PC by a speech model, with nothing uploaded. Off until you turn it on.
 
@@ -45,7 +46,7 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 | Ctrl + W | Mini browser | Y | History |
 | Ctrl + M | Mini player | | |
 
-All of them can be changed in Settings, Shortcuts.
+All of them can be changed in Settings, Shortcuts. That page can also make any of them work while another app is in front.
 
 ## Your data
 

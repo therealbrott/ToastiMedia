@@ -9,7 +9,7 @@ namespace ToastiMedia;
 /// <summary>How the app sits in Windows: tray, updates, media keys, mini player, window place, sleep timer.</summary>
 public sealed partial class MainWindow
 {
-    TrayIcon? _tray; NativeMenuItem? _trayPlay; MediaKeys? _keys; bool _hidden, _quit, _mini, _opened; WindowState _shownAs;
+    TrayIcon? _tray; NativeMenuItem? _trayPlay; MediaKeys? _keys; Hotkeys? _hot; bool _hidden, _quit, _mini, _opened; WindowState _shownAs;
     (PixelPoint Pos, double W, double H, WindowState State) _full; DateTime? _sleepAt; bool _sleepAtEnd;
 
     // Starting
@@ -38,7 +38,8 @@ public sealed partial class MainWindow
     void FirstOpen()
     {
         _opened = true; if (Program.StartHidden) HideToTray();
-        try { if (S.MediaKeys && TryGetPlatformHandle() is { } h) _keys = new MediaKeys(h.Handle, b => Dispatcher.UIThread.Post(() => MediaButton(b))); } catch { }
+        StartMedia(); try { if (TryGetPlatformHandle() is { } h) { _hot = new Hotkeys(this, h.Handle, Global); Rekey(); if (_hot.Taken.Count > 0) Toast("Another app is using one of your hotkeys. See Settings, Shortcuts"); } } catch { }
+        OfferBread();
         LoadSession();
         UpdateTray(); FrameColour();
         var now = Updater.Current.ToString(3); if (S.LastVersion != now)
@@ -57,7 +58,7 @@ public sealed partial class MainWindow
     {
         S.WinMax = WindowState == WindowState.Maximized || _hidden && _shownAs == WindowState.Maximized;
         SaveSession();
-        _keys?.Dispose(); _keys = null; _tray?.Dispose(); _tray = null;
+        _keys?.Dispose(); _keys = null; _hot?.Dispose(); _hot = null; _tray?.Dispose(); _tray = null; TidyShots();
     }
 
     public void MatchWindows()
@@ -111,20 +112,112 @@ public sealed partial class MainWindow
     /// <summary>Keeps Windows' media pop-up and the tray in step with what's playing.</summary>
     void PushShell()
     {
-        if (_web != null) { try { _keys?.Show(null, true); } catch { } return; }
+        // The mini browser tells Windows about its own videos.
+        if (_web != null) { _picFor = null; try { _keys?.Show(null); } catch { } return; }
         var t = P.Idle ? null : List.Current?.Title ?? "ToastiMedia";
-        try { _keys?.Show(t, P.Paused); } catch { _keys?.Dispose(); _keys = null; }
+        try { if (_keys != null) { _keys.Show(t == null ? null : Now(t)); ShowPicture(t == null); } } catch { _keys?.Dispose(); _keys = null; }
         if (_tray == null) return; var tip = t ?? "ToastiMedia"; if (tip.Length > 60) tip = tip[..60]; if (_tray.ToolTipText != tip) _tray.ToolTipText = tip;
         var h = P.Idle || P.Paused ? "Play" : "Pause"; if (_trayPlay!.Header != h) _trayPlay.Header = h;
     }
 
-    void MediaButton(MediaKeys.Button b)
+    // Windows' media controls
+
+    public void StartMedia()
+    {
+        _keys?.Dispose(); _keys = null; _picFor = null;
+        try { if (S.MediaKeys && TryGetPlatformHandle() is { } h) _keys = new MediaKeys(h.Handle, (b, v) => Dispatcher.UIThread.Post(() => MediaButton(b, v))); } catch { }
+    }
+
+    NowPlaying Now(string title)
+    {
+        string artist = P.Tag("artist"), radio = P.Tag("icy-title"); if (artist == "") artist = P.Tag("album_artist");
+        // A video's own title tag is often junk, so only music uses it.
+        if (radio != "") title = radio; else if (P.Tag("title") is { Length: > 0 } tag && (artist != "" || !P.HasVideo)) title = tag;
+        return new(title, artist == "" ? "ToastiMedia" : artist, P.Tag("album"), P.Paused, P.Time, P.Duration, P.Speed, List.Items.Count > 1, true, S.Shuffle, S.Loop);
+    }
+
+    MediaItem? _picFor; int _picVer, _picTries; long _picAsked; double _picAt; string? _picFile; static byte[]? _markPng;
+
+    /// <summary>The cover, or a frame from the video. mpv writes it to a small file, which is read and removed on a later tick.</summary>
+    void ShowPicture(bool idle)
+    {
+        var m = List.Current; if (idle || _loadingFile) { if (idle) _picFor = null; return; }
+        if (m != _picFor)
+        {
+            _picFor = m; _picVer++; _picTries = 0; _picFile = null; _keys!.Picture(_markPng ??= Mark());
+            _picAt = S.MediaPicture ? P.Time + 2 : double.MaxValue;
+        }
+        if (_picFile != null)
+        {
+            byte[] raw; if (Environment.TickCount64 - _picAsked > 8000) { _picFile = null; return; }
+            try { if (!File.Exists(_picFile)) return; using var f = new FileStream(_picFile, FileMode.Open, FileAccess.Read, FileShare.None); if (f.Length == 0) return; raw = new byte[f.Length]; f.ReadExactly(raw); } catch (IOException) { return; }
+            try { File.Delete(_picFile); } catch { } _picFile = null; int v = _picVer; bool last = _picTries >= 3;
+            _ = Task.Run(() => { try { if (Shrink(raw, !last) is { } p) Dispatcher.UIThread.Post(() => { if (v != _picVer) return; _picAt = double.MaxValue; try { _keys?.Picture(p); } catch { } }); } catch { } });
+            return;
+        }
+        // Films often open on black, so a dark frame is tried again a little later.
+        if (P.HasVideo && _picTries < 3 && (P.Time >= _picAt || P.Time < _picAt - 60 && _picAt < 1e9)) { _picTries++; _picAt = P.Time + 12; _picAsked = Environment.TickCount64; TidyShots(); _picFile = Path.Combine(Settings.Dir, $"now-{_picVer}-{_picTries}.jpg"); P.Mpv.Cmd("screenshot-to-file", _picFile, "video"); }
+    }
+
+    static void TidyShots() { try { foreach (var f in Directory.GetFiles(Settings.Dir, "now-*.jpg")) File.Delete(f); } catch { } }
+
+    static byte[]? Shrink(byte[] raw, bool skipDark)
+    {
+        using var b = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(new MemoryStream(raw), 320); int w = b.PixelSize.Width, h = b.PixelSize.Height; var px = new byte[w * h * 4];
+        unsafe { fixed (byte* p = px) b.CopyPixels(new PixelRect(0, 0, w, h), (nint)p, px.Length, w * 4); }
+        long sum = 0; for (int i = 0; i < px.Length; i += 4) sum += Math.Max(px[i], Math.Max(px[i + 1], px[i + 2]));
+        if (skipDark && sum / (w * h) < 18) return null;
+        var o = new MemoryStream(); b.Save(o, new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); return o.ToArray();
+    }
+
+    static byte[] Mark() { using var b = new Avalonia.Media.Imaging.Bitmap(typeof(App).Assembly.GetManifestResourceStream("toast.ico")!); var o = new MemoryStream(); b.Save(o, new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); return o.ToArray(); }
+
+    // Hotkeys
+
+    public Hotkeys? Hot => _hot;
+    static readonly HashSet<string> Quiet = ["play", "back", "forward", "backlong", "forwardlong", "volup", "voldown", "mute", "next", "previous", "stop", "subs", "nextsub", "nextaudio", "subearly", "sublate", "slower", "faster", "normal",
+        "frame", "frameback", "chapnext", "chapprev", "abloop", "loop", "shuffle", "screenshot", "show", "tray", "quit", "zoomin", "zoomout", "zoomreset", "rotate", "fit", "ontop"];
+
+    void Global(string id)
+    {
+        if (_settings?.CaptureText(S.Hotkeys.GetValueOrDefault(id, "")) == true) return;
+        // Anything that needs to be seen brings the window forward first.
+        if (!Quiet.Contains(id)) ShowWindow(); Do(id);
+    }
+
+    // The bread
+
+    Border? _bread;
+    void OfferBread()
+    {
+        if (S.BreadAsked) return;
+        if (S.BeforeBread == null) { S.BeforeBread = S.SeekStyle == "bread" ? "line" : S.SeekStyle; S.SeekStyle = "bread"; Save(true); }
+        var bar = new SeekBar { Style2 = "bread", Heat = S.Heat, Duration = 100, Position = 64, Height = 40, IsHitTestVisible = false };
+        var t = Ui.Text("This is optional. Turn it off now, or keep it and change it any time in Settings > Look > Seek bar.", "muted"); t.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var no = Ui.Btn("Turn it off", () => EndBread(false)); var yes = Ui.Btn("Keep the bread", () => EndBread(true), true); var row = Ui.Line(8, no, yes); row.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+        _bread = new Border { Child = Ui.Stack(12, Ui.Text("Your seek bar is now bread", "h2"), bar, t, row), Padding = new(20), Width = 380, Margin = new(20, 60, 20, 136), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
+            BoxShadow = Avalonia.Media.BoxShadows.Parse("0 8 30 0 #70000000") }.Res(Border.BackgroundProperty, "TSurface").Res(Border.CornerRadiusProperty, "TRadius");
+        _bread.PointerPressed += (_, e) => e.Handled = true; _root.Children.Insert(_root.Children.IndexOf(_side), _bread); Fx.Show(_bread, true, "translateY(30px)", 320);
+    }
+
+    public void EndBread(bool keep)
+    {
+        if (!S.BreadAsked) { S.BreadAsked = true; if (!keep) S.SeekStyle = S.BeforeBread ?? "line"; S.BeforeBread = null; Save(true); }
+        if (_bread is not { } b) return; _bread = null; Fx.Show(b, false, "translateY(30px)", 180); DispatcherTimer.RunOnce(() => _root.Children.Remove(b), Fx.Ms(200)); Focus();
+    }
+
+    void MediaButton(MediaKeys.Button b, long v)
     {
         switch (b)
         {
             case MediaKeys.Button.Play: if (_web != null || P.Idle) Do("play"); else P.Pause(false); break;
             case MediaKeys.Button.Pause: P.Pause(true); break;
             case MediaKeys.Button.Stop: Do("stop"); break;
+            case MediaKeys.Button.Forward: Do("forward"); break;
+            case MediaKeys.Button.Rewind: Do("back"); break;
+            case MediaKeys.Button.Seek: P.Seek(v / 1000.0, S.PreciseSeek); break;
+            case MediaKeys.Button.Shuffle: S.Shuffle = v != 0; Save(); break;
+            case MediaKeys.Button.Loop: S.Loop = v switch { 1 => "one", 2 => "all", _ => "off" }; Save(); break;
             case MediaKeys.Button.Next: Do("next"); break;
             case MediaKeys.Button.Previous: Do("previous"); break;
         }

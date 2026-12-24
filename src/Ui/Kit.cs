@@ -142,7 +142,7 @@ public sealed class SeekBar : Control
 {
     public double Duration, Position, Cached, A = -1, B = -1;
     public List<Chapter> Chapters = [];
-    public string Style2 = "line"; public bool Playing;
+    public string Style2 = "line"; public bool Playing, Heat; IBrush? _heat; double _heatW; ThemeDef? _heatOf;
     public event Action<double>? Seek; public event Action<double?>? Hover;
     bool _over, _drag; double _dragT, _grow; long _last;
 
@@ -166,6 +166,37 @@ public sealed class SeekBar : Control
     protected override void OnPointerEntered(PointerEventArgs e) { _over = true; InvalidateVisual(); }
     protected override void OnPointerExited(PointerEventArgs e) { _over = false; Hover?.Invoke(null); InvalidateVisual(); }
 
+    static readonly IBrush Crust = new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(0, 1, RelativeUnit.Relative), GradientStops = { new(Color.Parse("#E0A052"), 0), new(Color.Parse("#C27A31"), .45), new(Color.Parse("#8F4C18"), 1) } }.ToImmutable();
+    static readonly IBrush Score = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#F6DDAA"));
+    (StreamGeometry Shape, IBrush Dough, double X, double R)? _loaf;
+
+    /// <summary>A baguette that forms as the video plays: soft dough at the front that rises and browns behind it, with a baker's cuts once it is crust.</summary>
+    void Loaf(DrawingContext c, double x, double y, double r)
+    {
+        if (x < 2) return;
+        double soft = Math.Min(70, x * .6), from = x - soft;
+        // Up to .5 px of change is invisible, so the shape is kept while the video creeps along.
+        if (_loaf is not { } l || Math.Abs(l.X - x) > .5 || Math.Abs(l.R - r) > .05)
+        {
+            double H(double i) => r * Math.Min(Math.Sqrt(Math.Clamp(1 - Math.Pow(1 - Math.Min(1, i / (r * 1.6)), 2), 0, 1)), i <= from ? 1 : .34 + .66 * (1 + Math.Cos(Math.PI * (i - from) / soft)) / 2) * Math.Min(1, Math.Sqrt(Math.Max(0, x - i) / 2.5));
+            var g = new StreamGeometry();
+            using (var k = g.Open())
+            {
+                k.BeginFigure(new(0, 0), true); double step = Math.Max(1.5, x / 400);
+                for (double i = 0; i < x; i += i < r * 2 || i > from - step ? 1.5 : step) k.LineTo(new(i, -H(i)));
+                k.LineTo(new(x, 0)); for (double i = x; i > 0; i -= i < r * 2 || i > from ? 1.5 : step) k.LineTo(new(i, H(i))); k.EndFigure(true);
+            }
+            var b = new LinearGradientBrush { StartPoint = new(from, 0, RelativeUnit.Absolute), EndPoint = new(x, 0, RelativeUnit.Absolute), GradientStops = { new(Color.FromArgb(0, 0xE3, 0xB4, 0x6C), 0), new(Color.Parse("#E9C587"), .5), new(Themes.Dough, 1) } };
+            _loaf = l = (g, b.ToImmutable(), x, r);
+        }
+        using (c.PushTransform(Matrix.CreateTranslation(0, y)))
+        {
+            c.DrawGeometry(Crust, null, l.Shape); c.DrawGeometry(l.Dough, null, l.Shape);
+            var cut = new Pen(Score, 2.4, lineCap: PenLineCap.Round);
+            for (double i = 18; i < from; i += 24) using (c.PushOpacity(Math.Clamp((from - i) / 24, 0, 1) * .9)) c.DrawLine(cut, new(i - 4, r * .42), new(i + 5, -r * .5));
+        }
+    }
+
     public override void Render(DrawingContext c)
     {
         double w = Bounds.Width, y = Bounds.Height / 2;
@@ -173,13 +204,22 @@ public sealed class SeekBar : Control
         double goal = _over || _drag ? 1 : 0;
         bool move = Fx.On && Math.Abs(goal - _grow) > .02;
         _grow = Fx.On ? _grow + (goal - _grow) * .28 : goal;
-        double h = Style2 == "thick" ? 10 + 4 * _grow : 4 + 3 * _grow, r = h / 2;
+        double h = Style2 == "thick" ? 10 + 4 * _grow : Style2 == "bread" ? 14 + 3 * _grow : 4 + 3 * _grow, r = h / 2;
         double X(double t) => Duration > 0 ? Math.Clamp(t / Duration, 0, 1) * w : 0;
         var ac = GetValue(AccentP); var tx = GetValue(TextP);
         double x = X(_drag ? _dragT : Position);
         bool wave = Style2 == "wave" && Duration > 0;
-        using (c.PushOpacity(.22)) c.DrawRectangle(tx, null, new Rect(wave ? x : 0, y - r, Math.Max(0, w - (wave ? x : 0)), h), r, r);
-        if (Cached > Position) using (c.PushOpacity(.25)) c.DrawRectangle(tx, null, new Rect(x, y - r, Math.Max(0, X(Cached) - x), h), r, r);
+        var tip = ac;
+        bool bread = Style2 == "bread";
+        if (Heat && !bread)
+        {
+            if (_heat == null || _heatW != w || _heatOf != Themes.Current) (_heat, _heatW, _heatOf) = (Themes.HeatBrush(w), w, Themes.Current);
+            ac = _heat; tip = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Themes.HeatAt(w > 0 ? x / w : 0));
+        }
+        double full = r; if (bread) r = 2 + _grow; double rh = bread ? r * 2 : h; // the empty part of a bread bar is only a thin line
+        using (c.PushOpacity(.22)) c.DrawRectangle(tx, null, new Rect(wave ? x : 0, y - r, Math.Max(0, w - (wave ? x : 0)), rh), r, r);
+        if (Cached > Position) using (c.PushOpacity(.25)) c.DrawRectangle(tx, null, new Rect(x, y - r, Math.Max(0, X(Cached) - x), rh), r, r);
+        r = full;
         if (wave)
         {
             double amp = Playing ? 4.5 : 1.5, ph = Fx.On && Playing ? Environment.TickCount64 / 260.0 : 0;
@@ -188,12 +228,18 @@ public sealed class SeekBar : Control
             c.DrawGeometry(null, new Pen(ac, 3.5 + _grow, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), g);
             move |= Fx.On && Playing;
         }
-        else c.DrawRectangle(ac, null, new Rect(0, y - r, x, h), r, r);
+        else if (bread) Loaf(c, x, y, r);
+        else
+        {
+            // The glow around a hot wire
+            if (Heat && x > 1) { using (c.PushOpacity(.10)) c.DrawRectangle(ac, null, new Rect(-4, y - r - 4, x + 8, h + 8), r + 4, r + 4); using (c.PushOpacity(.18)) c.DrawRectangle(ac, null, new Rect(-2, y - r - 2, x + 4, h + 4), r + 2, r + 2); }
+            c.DrawRectangle(ac, null, new Rect(0, y - r, x, h), r, r);
+        }
         if (A >= 0) c.DrawRectangle(tx, null, new Rect(X(A) - 1, y - 9, 2, 18));
         if (B >= 0) c.DrawRectangle(tx, null, new Rect(X(B) - 1, y - 9, 2, 18));
         if (Chapters.Count is > 1 and < 200) foreach (var ch in Chapters.Where(q => q.Time > 1)) using (c.PushOpacity(.75)) c.DrawRectangle(tx, null, new Rect(X(ch.Time) - 1, y - r - 1, 2, h + 2));
         double knob = Duration > 0 ? (Style2 == "line" ? 7 * _grow : Style2 == "wave" ? 6 + 2 * _grow : 0) : 0;
-        if (knob > .5) c.DrawEllipse(ac, null, new Point(Math.Clamp(x, knob, Math.Max(knob, w - knob)), y), knob, knob);
+        if (knob > .5) c.DrawEllipse(tip, null, new Point(Math.Clamp(x, knob, Math.Max(knob, w - knob)), y), knob, knob);
         if (move) TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => InvalidateVisual());
     }
 }

@@ -36,6 +36,16 @@ public sealed partial class MainWindow
                     case "get": o.Add(a[1] + "=" + P.Mpv.Get(a[1])); break;
                     case "state": o.Add(_state); break;
                     case "hover": Controls(true); _lastMove = Environment.TickCount64 + 8000; Hover(P.Duration * double.Parse(a[1])); break;
+                    case "hot": Global(a[1]); break;
+                    case "parse": foreach (var t in a[1..]) o.Add(t + "=" + Hotkeys.Parse(t)); break;
+                    case "cap": o.Add("captured=" + _settings!.CaptureTest(a[1], a[2] == "1", a[3]) + " keys=" + string.Join(",", S.Keys.Select(k => k.Key + ":" + k.Value)) + " hot=" + string.Join(",", S.Hotkeys.Select(k => k.Key + ":" + k.Value))); break;
+                    case "wheel": Wheel(null, new PointerWheelEventArgs(this, new Pointer(9, PointerType.Mouse, true), this, default, 0, default, Enum.Parse<KeyModifiers>(a[1]), new Avalonia.Vector(double.Parse(a[3]), double.Parse(a[2])))); break;
+                    case "bread": o.Add($"style={S.SeekStyle} asked={S.BreadAsked} before={S.BeforeBread} card={_bread != null}"); break;
+                    case "hwnd": o.Add(TryGetPlatformHandle()!.Handle.ToString()); break;
+                    case "hots": o.Add("taken=" + string.Join(",", _hot!.Taken)); break;
+                    case "keep": if (a.Length == 1) { EndBread(true); break; } goto case "keep2";
+                    case "nobread": EndBread(false); break;
+                    case "seek": P.Seek(double.Parse(a[1])); break;
                     case "size": Width = double.Parse(a[1]); Height = double.Parse(a[2]); break;
                     case "remote": StartRemote(); break;
                     case "addon": S.Addons.Add(Stremio.Normalize(a[1])); break;
@@ -50,7 +60,7 @@ public sealed partial class MainWindow
                     case "tresume": foreach (var m in Tor.Items) _ = Tor.Resume(m); break;
                     case "older": _ = Dispatcher.UIThread.InvokeAsync(async () => { try { Console.WriteLine("older " + string.Join(",", (await Updater.Older()).Select(x => x.Version))); } catch (Exception e) { Console.WriteLine("older " + e.Message); } }); break;
                     case "goback": _ = Dispatcher.UIThread.InvokeAsync(async () => { bool k = await Updater.GoBack(Version.Parse(a[1])); Console.WriteLine($"goback {a[1]} {k} {Updater.Detail}"); if (k) { S.Updates = "ask"; Save(); UpdateNow(); } }); break;
-                    case "keep": { var n = Settings.Read(File.ReadAllText(a[1])); SettingsPanel.Keep(S, n); o.Add($"own={n.WebOwnExtensions.Count} ext={string.Join(",", n.WebExtensions)} updates={n.Updates} remote={n.Remote} shots={n.ShotFolder} theme={n.Theme}"); var c = Settings.Read(S.ToJson()); SettingsPanel.Keep(new Settings(), c); o.Add("export names this pc: " + c.ToJson().Contains(Environment.UserName + "\\", StringComparison.OrdinalIgnoreCase)); break; }
+                    case "keep2": { var n = Settings.Read(File.ReadAllText(a[1])); SettingsPanel.Keep(S, n); o.Add($"own={n.WebOwnExtensions.Count} ext={string.Join(",", n.WebExtensions)} updates={n.Updates} remote={n.Remote} shots={n.ShotFolder} theme={n.Theme}"); var c = Settings.Read(S.ToJson()); SettingsPanel.Keep(new Settings(), c); o.Add("export names this pc: " + c.ToJson().Contains(Environment.UserName + "\\", StringComparison.OrdinalIgnoreCase)); break; }
                     case "private": { var m = new MediaItem { Path = "http://127.0.0.1/x?apikey=SECRET", Title = "p", AddonId = "movie/tt1" }; List.Items.Add(m); List.Select(m, false); SaveSession(); Media.WriteList(a[1], List.Items); o.Add("session " + File.ReadAllText(SessionFile).Contains("SECRET") + ", playlist " + File.ReadAllText(a[1]).Contains("SECRET") + ", cleaned " + WebPanel.Clean("https://site.test/watch?id=5&access_token=SECRET#a=1")); break; }
                     case "web": OpenWeb(a.Length > 1 && a[1] != "" ? a[1] : null); break;
                     case "webst": o.Add($"open={_web != null} url={_web?.Url} title={_web?.PageTitle} t={_web?.Time:0.0}/{_web?.Length:0.0} paused={_web?.Paused} video={_web?.HasVideo} full={_web?.Full} cur={List.Current?.Path} last={_lastPage}"); break;

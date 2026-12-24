@@ -19,7 +19,8 @@ public sealed class Player : IDisposable
     public event Action<EndReason, string?>? Ended;
 
     static readonly string[] Watched = ["time-pos", "duration", "pause", "mute", "speed", "track-list", "chapter-list",
-        "paused-for-cache", "demuxer-cache-time", "eof-reached", "idle-active", "hwdec-current", "video-format", "ab-loop-a", "ab-loop-b", "dwidth"];
+        "paused-for-cache", "demuxer-cache-time", "eof-reached", "idle-active", "hwdec-current", "video-format", "ab-loop-a", "ab-loop-b", "dwidth",
+        "metadata/by-key/title", "metadata/by-key/artist", "metadata/by-key/album_artist", "metadata/by-key/album", "metadata/by-key/icy-title"];
 
     public Player(Settings s, string? log = null)
     {
@@ -46,6 +47,7 @@ public sealed class Player : IDisposable
     public bool Idle => _p.GetValueOrDefault("idle-active") != "no";
     public bool Buffering => B("paused-for-cache");
     public double Speed => D("speed") is var v && v > 0 ? v : 1;
+    public string Tag(string name) => _p.GetValueOrDefault("metadata/by-key/" + name) ?? "";
     public bool HasVideo => _p.GetValueOrDefault("video-format") is { Length: > 0 };
     public string? Hwdec => _p.GetValueOrDefault("hwdec-current");
     public double LoopA => _p.GetValueOrDefault("ab-loop-a") is null or "no" ? -1 : D("ab-loop-a");
