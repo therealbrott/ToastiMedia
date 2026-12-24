@@ -22,7 +22,7 @@ public sealed class SettingsPanel : UserControl
     public SettingsPanel(MainWindow w)
     {
         _w = w;
-        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Window and tray", Shell), ("Updates", Updates), ("Experimental", Experimental), ("App and data", Data)];
+        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Browser", Browser), ("Window and tray", Shell), ("Updates", Updates), ("Experimental", Experimental), ("App and data", Data)];
         _scroll = new ScrollViewer { Content = _page };
         _find.TextChanged += (_, _) => Build();
         var side = new Border { Width = 200, Padding = new(12, 16), Child = Ui.Stack(12, _find, _nav) }.Res(Border.BackgroundProperty, "TSurface");
@@ -292,19 +292,77 @@ public sealed class SettingsPanel : UserControl
         Toggle("Always show the tray icon", "It's by the clock, sometimes behind the small arrow. Right-click it for controls.", () => S.TrayIcon, v => S.TrayIcon = v);
         Toggle("Start with Windows", "Waits in the tray when you sign in.", () => Autostart.On, v => { try { Autostart.On = v; } catch { _w.Toast("Windows didn't allow that"); } });
         Toggle("Remember window size and place", null, () => S.RememberPlace, v => S.RememberPlace = v);
-        Toggle("Bring back my last playlist", "Reopens the list when ToastiMedia starts. Nothing plays until you press play.", () => S.RestoreList, v => S.RestoreList = v);
+        Toggle("Remember the queue", "Your playlist is there again when ToastiMedia starts.", () => S.KeepQueue, v => S.KeepQueue = v);
+        Toggle("Remember what I played last", "Press play after starting to continue it.", () => S.KeepLast, v => S.KeepLast = v);
         Toggle("Keyboard and headset media buttons", "Also shows what's playing in Windows' volume pop-up. Changes the next time ToastiMedia starts.", () => S.MediaKeys, v => S.MediaKeys = v);
         Buttons("Mini player", "A small window that stays on top. Ctrl+M switches it on and off.", Ui.Btn("Open", () => { _w.CloseSheet(); _w.Do("mini"); }));
     }
 
-    TextBlock? _updText; Button? _updGo;
+    void Browser()
+    {
+        Note("Uses the Edge engine already in Windows. It takes no memory until you open it. Press Ctrl+W to open or close it.");
+        Toggle("Remember the last page", "Opens where you left off. Off starts at YouTube.", () => S.WebLast, v => S.WebLast = v);
+        Toggle("Keep browser videos in history", "Only pages where a video played, stored on this PC.", () => S.WebHistory, v => S.WebHistory = v); if (!S.RememberHistory) Note("History is switched off in App and data, so nothing is kept.");
+        Head("Extensions"); Note("Each one is downloaded from its maker's GitHub page when you first switch it on. Extensions can see the pages you visit.");
+        foreach (var d in Extensions.All)
+        {
+            var t = new ToggleSwitch { IsChecked = S.WebExtensions.Contains(d.Id), OnContent = "", OffContent = "" };
+            t.IsCheckedChanged += async (_, _) =>
+            {
+                bool on = t.IsChecked == true; if (on == S.WebExtensions.Contains(d.Id)) return; t.IsEnabled = false;
+                try
+                {
+                    if (on && !Extensions.Have(d.Id)) { _w.Toast("Downloading " + d.Name); await Extensions.Get(d); }
+                    if (on) S.WebExtensions.Add(d.Id); else S.WebExtensions.Remove(d.Id); _w.Save(); await Exts();
+                }
+                catch (Exception e) { S.WebExtensions.Remove(d.Id); t.IsChecked = false; _w.Toast($"Couldn't add {d.Name}: {e.Message}"); }
+                t.IsEnabled = true;
+            }; Row(d.Name, d.About, t);
+        }
+        foreach (var f in S.WebOwnExtensions.ToList()) Buttons(Path.GetFileName(f), f, Ui.Btn("Remove", async () => { S.WebOwnExtensions.Remove(f); _w.Save(); await Exts(); Build(); }));
+        Buttons("Add your own", "Choose an unpacked Chrome extension, the folder with manifest.json in it. Only add ones you trust.", Ui.Btn("Choose folder", async () =>
+        {
+            var r = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new()); if (r.Count == 0 || r[0].TryGetLocalPath() is not { } p) return;
+            if (!File.Exists(Path.Combine(p, "manifest.json"))) { _w.Toast("That folder has no manifest.json"); return; }
+            if (!S.WebOwnExtensions.Contains(p)) S.WebOwnExtensions.Add(p); _w.Save(); await Exts(); Build();
+        }));
+        Head("Privacy"); bool sure = false; Button cb = null!; cb = Ui.Btn("Clear browser data", () =>
+        {
+            if (!sure) { sure = true; cb.Content = "Click again to clear"; return; } _w.ClearWeb(); cb.Content = "Cleared"; cb.IsEnabled = false;
+        }); Buttons("Sign-ins, cookies and saved pages", "Signs you out everywhere in this browser.", cb);
+    }
+    async Task Exts() { if (await _w.SyncWeb() is { } e) _w.Toast("The browser refused an extension: " + e); }
+
+    Border? _updNotes; TextBlock? _updText; Button? _updGo;
     void Updates()
     {
         Choice("New versions", "Only the parts that changed are downloaded.", O("auto", "Install by itself", "ask", "Only tell me", "off", "Never check"), () => S.Updates, v => S.Updates = v);
         Note("ToastiMedia asks GitHub when it starts and twice a day. It sends nothing about you, though GitHub sees your internet address. Updates go in the next time you open the app, never while you watch.");
         _updText = Ui.Text("", "hint"); _updGo = Ui.Btn("", () => { if (Updater.Now is Updater.State.Ready or Updater.State.Available) _w.UpdateNow(); else _ = Updater.Check(S.Updates == "auto", true); }, true);
         _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), MinHeight = 46, Tag = "Check for updates version", Children = { Ui.Stack(1, new TextBlock { Text = "ToastiMedia " + Updater.Current.ToString(3) }, _updText), _updGo.At(1) } });
-        Buttons("What's new", null, Ui.Btn("Open release page", () => MainWindow.OpenPage(Updater.Page))); UpdateChanged();
+        _updNotes = new Border { IsVisible = false, Padding = new(14, 6, 14, 12), CornerRadius = new(8) }.Res(Border.BackgroundProperty, "TBg"); _page.Children.Add(_updNotes);
+        Toggle("Show what's new after an update", "Opens once, never over a video.", () => S.ShowNews, v => S.ShowNews = v);
+        var past = Ui.Stack(4); Button find = null!; find = Ui.Btn("Show versions", async () =>
+        {
+            find.IsEnabled = false; past.Children.Clear();
+            try
+            {
+                var l = await Updater.Older(); if (l.Count == 0) past.Children.Add(Ui.Text("There's no older version that can be installed from here.", "hint"));
+                foreach (var v in l)
+                {
+                    bool sure = false; Button go = null!; go = Ui.Btn("Go back", async () =>
+                    {
+                        if (!sure) { sure = true; go.Content = "Click again to go back"; return; }
+                        go.IsEnabled = false; if (await Updater.GoBack(v.Version)) { S.Updates = "ask"; _w.Save(); _w.UpdateNow(); } else { sure = false; go.Content = "Go back"; go.IsEnabled = true; _w.Toast(Updater.Detail == "" ? "An update is already running" : Updater.Detail); }
+                    });
+                    past.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { Ui.Stack(1, new TextBlock { Text = "Version " + v.Version }, Ui.Text(v.Date.ToLocalTime().ToString("d MMMM yyyy"), "hint")), go.At(1) } });
+                }
+            }
+            catch { past.Children.Add(Ui.Text("Couldn't reach GitHub.", "hint")); }
+            find.IsEnabled = true;
+        });
+        Buttons("Go back to an older version", "Only versions published on ToastiMedia's GitHub page. New versions then wait for your OK.", find); _page.Children.Add(past);
+        Buttons("Patch notes", "What changed in every version.", Ui.Btn("What's new", () => _w.Do("news")), Ui.Btn("Open release page", () => MainWindow.OpenPage(Updater.Page))); UpdateChanged();
     }
 
     public void UpdateChanged()
@@ -312,6 +370,7 @@ public sealed class SettingsPanel : UserControl
         if (_updText == null || _updGo == null) return; var v = Updater.Latest?.ToString(3);
         _updText.Text = Updater.Now switch { Updater.State.Checking => "Checking", Updater.State.UpToDate => "You have the newest version", Updater.State.Available => $"Version {v} is out. {Updater.Detail}".Trim(), Updater.State.Downloading => $"Downloading {v}  {Updater.Percent}%", Updater.State.Ready => $"Version {v} is ready", Updater.State.Failed => Updater.Detail, _ => "Not checked yet" };
         _updGo.Content = Updater.Now switch { Updater.State.Ready => "Restart now", Updater.State.Available => Updater.Detail == "" ? "Download" : "Open page", _ => "Check now" };
+        if (_updNotes != null) { bool n = Updater.Notes != "" && Updater.Now is Updater.State.Ready or Updater.State.Available or Updater.State.Downloading; _updNotes.IsVisible = n; _updNotes.Child = n ? NewsPanel.Render(Updater.Notes) : null; }
         _updGo.IsEnabled = Updater.Now is not (Updater.State.Checking or Updater.State.Downloading);
     }
 
@@ -342,7 +401,11 @@ public sealed class SettingsPanel : UserControl
             var buf = new byte[1 << 17]; int n;
             while ((n = await i.ReadAsync(buf)) > 0) { await o.WriteAsync(buf.AsMemory(0, n)); done += n; int p = total > 0 ? (int)(done * 100 / total) : 0; if (p != last) progress(last = p); }
         }
-        if (total > 0 && done != total) throw new IOException("the connection dropped"); File.Move(to + ".part", to, true);
+        if (total > 0 && done != total) throw new IOException("the connection dropped");
+        // Whisper reads this with native code, so take only the exact files that were checked.
+        var sum = model switch { "tiny" => "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7", "small" => "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", _ => "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898" };
+        string got; await using (var f = File.OpenRead(to + ".part")) got = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(f));
+        if (got != sum) { File.Delete(to + ".part"); throw new IOException("the download didn't match its checksum"); } File.Move(to + ".part", to, true);
     }
 
     void Data()
@@ -350,14 +413,21 @@ public sealed class SettingsPanel : UserControl
         Toggle("Remember history", "Needed for resume and the recent list. Stored only on this PC.", () => S.RememberHistory, v => S.RememberHistory = v); Buttons("History", null, Ui.Btn("Clear history", () => { History.Clear(); _w.Toast("History cleared"); }));
         Toggle("Use one window", "New files open in the window that's already running.", () => S.SingleInstance, v => S.SingleInstance = v);
         Buttons("Open videos with ToastiMedia", "Adds it to Windows' list of apps. You then choose it as the default yourself.", Ui.Btn("Add to Windows", () => { FileTypes.Register(); _w.Toast("Added. Pick ToastiMedia in the Windows page that opened"); }), Ui.Btn("Remove", () => { FileTypes.Unregister(); _w.Toast("Removed from Windows"); }));
-        Buttons("Settings file", "Import replaces everything here. Your phone link code is left out of exports.", Ui.Btn("Export", async () =>
+        Buttons("Settings file", "Safe to share. Your phone link, addons, extensions and folders are left out, and an import never changes them.", Ui.Btn("Export", async () =>
         {
             var f = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "toastimedia-settings.json" }); if (f?.TryGetLocalPath() is not { } p) return;
-            var c = Settings.Read(S.ToJson()); c.RemoteToken = ""; c.Addons.Clear(); Settings.WriteSafe(p, c.ToJson()); _w.Toast("Settings exported");
-        }), Ui.Btn("Import", async () => { var f = await _w.Pick("Import settings", false, [".json"]); if (f.Count == 0) return; try { var n = Settings.Read(File.ReadAllText(f[0])); n.RemoteToken = S.RemoteToken; n.Addons = S.Addons; Copy(n); _w.Toast("Settings imported"); } catch { _w.Toast("That isn't a ToastiMedia settings file"); } }));
-        bool sure = false; Button rb = null!; rb = Ui.Btn("Reset everything", () => { if (!sure) { sure = true; rb.Content = "Click again to reset"; return; } Copy(new Settings { RemoteToken = S.RemoteToken, Addons = S.Addons }); _w.Toast("Settings reset"); }); Buttons("Start over", "Your addons stay.", rb);
+            var c = Settings.Read(S.ToJson()); Keep(new Settings(), c); c.RemoteToken = ""; c.Addons.Clear(); Settings.WriteSafe(p, c.ToJson()); _w.Toast("Settings exported");
+        }), Ui.Btn("Import", async () => { var f = await _w.Pick("Import settings", false, [".json"]); if (f.Count == 0) return; try { var n = Settings.Read(File.ReadAllText(f[0])); Keep(S, n); Copy(n); _w.Toast("Settings imported"); } catch { _w.Toast("That isn't a ToastiMedia settings file"); } }));
+        bool sure = false; Button rb = null!; rb = Ui.Btn("Reset everything", () => { if (!sure) { sure = true; rb.Content = "Click again to reset"; return; } Copy(new Settings { RemoteToken = S.RemoteToken, Addons = S.Addons, WebExtensionIds = S.WebExtensionIds }); _w.Toast("Settings reset"); }); Buttons("Start over", "Your addons stay.", rb);
         Buttons("Data folder", "Settings, history and downloads list.", Ui.Btn("Open", () => MainWindow.OpenPage(Settings.Dir)));
-        Head("About"); Note($"ToastiMedia {typeof(App).Assembly.GetName().Version?.ToString(3)}. Free software under the GPL. Playback by mpv and FFmpeg, interface by Avalonia, captions by whisper.cpp.");
+        Head("About"); Note($"ToastiMedia {typeof(App).Assembly.GetName().Version?.ToString(3)}. Free software under the GPL. Playback by mpv and FFmpeg, interface by Avalonia, captions by whisper.cpp."); Note("Created by therealbrott (60%: idea, features, design, testing). Code by Claude (40%).");
+    }
+
+    /// <summary>Things a settings file from someone else must not decide, and that say something about this PC.</summary>
+    internal static void Keep(Settings from, Settings to)
+    {
+        foreach (var k in new[] { "RemoteToken", "Addons", "Remote", "RemotePort", "RemoteName", "Updates", "WebExtensions", "WebOwnExtensions", "WebExtensionIds", "TorrentFolder", "ShotFolder", "AudioDevice" })
+        { var p = typeof(Settings).GetProperty(k)!; p.SetValue(to, p.GetValue(from)); }
     }
 
     void Copy(Settings n)

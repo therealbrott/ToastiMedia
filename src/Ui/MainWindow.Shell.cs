@@ -11,7 +11,6 @@ public sealed partial class MainWindow
 {
     TrayIcon? _tray; NativeMenuItem? _trayPlay; MediaKeys? _keys; bool _hidden, _quit, _mini, _opened; WindowState _shownAs;
     (PixelPoint Pos, double W, double H, WindowState State) _full; DateTime? _sleepAt; bool _sleepAtEnd;
-    static string SessionFile => Path.Combine(Settings.Dir, "session.m3u8");
 
     // Starting
 
@@ -40,9 +39,16 @@ public sealed partial class MainWindow
     {
         _opened = true; if (Program.StartHidden) HideToTray();
         try { if (S.MediaKeys && TryGetPlatformHandle() is { } h) _keys = new MediaKeys(h.Handle, b => Dispatcher.UIThread.Post(() => MediaButton(b))); } catch { }
-        if (S.RestoreList && Program.Args.Length == 0 && File.Exists(SessionFile)) try { foreach (var m in Media.Expand([SessionFile])) List.Items.Add(m); } catch { }
+        LoadSession();
         UpdateTray(); FrameColour();
-        var now = Updater.Current.ToString(3); if (S.LastVersion != now) { if (S.LastVersion != "") Toast($"Updated to {now}"); S.LastVersion = now; S.Save(); }
+        var now = Updater.Current.ToString(3); if (S.LastVersion != now)
+        {
+            // Never cover a video that is starting. The notes then wait for the next ordinary start.
+            bool wait = S.LastVersion != "" && S.ShowNews && (Program.Args.Length > 0 || Program.StartHidden);
+            bool older = Version.TryParse(S.LastVersion, out var had) && had > Updater.Current; if (older) { Toast($"Back on {now}"); wait = false; }
+            else if (S.LastVersion != "") { if (wait || !S.ShowNews) Toast($"Updated to {now}"); else Do("news"); }
+            if (!wait) { S.LastVersion = now; S.Save(); }
+        }
         Updater.Changed += () => Dispatcher.UIThread.Post(UpdateChanged); if (Updater.FailedBefore) Toast("The last update couldn't be installed. See Settings, Updates");
         DispatcherTimer.RunOnce(AutoCheck, TimeSpan.FromSeconds(5)); DispatcherTimer.Run(() => { AutoCheck(); return true; }, TimeSpan.FromHours(12));
     }
@@ -50,7 +56,7 @@ public sealed partial class MainWindow
     void SaveShell()
     {
         S.WinMax = WindowState == WindowState.Maximized || _hidden && _shownAs == WindowState.Maximized;
-        try { if (S.RestoreList && List.Items.Count > 0) Media.WriteList(SessionFile, List.Items); else File.Delete(SessionFile); } catch { }
+        SaveSession();
         _keys?.Dispose(); _keys = null; _tray?.Dispose(); _tray = null;
     }
 
@@ -75,7 +81,7 @@ public sealed partial class MainWindow
 
     public void HideToTray()
     {
-        if (_hidden) return; if (S.PauseOnMinimize) P.Pause(true);
+        if (_hidden) return; if (S.PauseOnMinimize) { P.Pause(true); _web?.Pause(); }
         if (WindowState != WindowState.Minimized) _shownAs = WindowState;
         _hidden = true; UpdateTray(); Hide();
     }
@@ -105,6 +111,7 @@ public sealed partial class MainWindow
     /// <summary>Keeps Windows' media pop-up and the tray in step with what's playing.</summary>
     void PushShell()
     {
+        if (_web != null) { try { _keys?.Show(null, true); } catch { } return; }
         var t = P.Idle ? null : List.Current?.Title ?? "ToastiMedia";
         try { _keys?.Show(t, P.Paused); } catch { _keys?.Dispose(); _keys = null; }
         if (_tray == null) return; var tip = t ?? "ToastiMedia"; if (tip.Length > 60) tip = tip[..60]; if (_tray.ToolTipText != tip) _tray.ToolTipText = tip;
@@ -115,7 +122,7 @@ public sealed partial class MainWindow
     {
         switch (b)
         {
-            case MediaKeys.Button.Play: if (P.Idle) Do("play"); else P.Pause(false); break;
+            case MediaKeys.Button.Play: if (_web != null || P.Idle) Do("play"); else P.Pause(false); break;
             case MediaKeys.Button.Pause: P.Pause(true); break;
             case MediaKeys.Button.Stop: Do("stop"); break;
             case MediaKeys.Button.Next: Do("next"); break;
@@ -147,7 +154,7 @@ public sealed partial class MainWindow
         _sleepAtEnd = atEnd; _sleepAt = minutes > 0 ? DateTime.UtcNow.AddMinutes(minutes) : null;
         Toast(atEnd ? "Stopping after this file" : minutes > 0 ? $"Pausing in {minutes} minutes" : "Sleep timer off");
     }
-    void CheckSleep() { if (_sleepAt is { } t && DateTime.UtcNow >= t) { _sleepAt = null; P.Pause(true); Toast("Sleep timer paused playback"); } }
+    void CheckSleep() { if (_sleepAt is { } t && DateTime.UtcNow >= t) { _sleepAt = null; P.Pause(true); _web?.Pause(); Toast("Sleep timer paused playback"); } }
 
     // Updates
 

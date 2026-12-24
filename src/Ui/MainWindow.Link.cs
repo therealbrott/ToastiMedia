@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         var tr = P.Tracks(); var t = Themes.Current;
         _state = JsonSerializer.Serialize(new
         {
-            v = 1, name = S.RemoteName, title = P.Idle ? "" : List.Current?.Title ?? "", time = Math.Round(P.Time, 1), duration = Math.Round(P.Duration, 1), paused = P.Paused, volume = S.Volume, volumeMax = S.VolumeMax, mute = S.Mute,
+            v = 1, name = S.RemoteName, title = _web != null ? _web.PageTitle : P.Idle ? "" : List.Current?.Title ?? "", time = Math.Round(_web?.Time ?? P.Time, 1), duration = Math.Round(_web?.Length ?? P.Duration, 1), paused = _web?.Paused ?? P.Paused, volume = S.Volume, volumeMax = S.VolumeMax, mute = S.Mute,
             fullscreen = WindowState == WindowState.FullScreen, shuffle = S.Shuffle, loop = S.Loop, index = ix, count = List.Items.Count, listVersion = _listVersion,
             subs = tr.Where(x => x.Type == "sub").Select(x => new { id = x.Id.ToString(), label = x.Label, on = x.Selected && S.SubsOn }), audio = tr.Where(x => x.Type == "audio").Select(x => new { id = x.Id.ToString(), label = x.Label, on = x.Selected }),
             theme = new { bg = t.Bg, surface = t.Surface, text = t.Text, accent = t.Accent, on = Themes.Luma(Avalonia.Media.Color.Parse(t.Accent)) > .32 ? "#17120C" : "#FFFFFF" }
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
             case "toggle": Do("play"); break;
             case "prev": Do("previous"); break;
             case "next" or "back" or "forward" or "mute" or "fullscreen" or "shuffle" or "loop" or "stop": Do(cmd); break;
-            case "seek": var s = N(); if (!double.IsFinite(s)) return false; P.Seek(s); break;
+            case "seek": var s = N(); if (!double.IsFinite(s)) return false; if (_web != null) _web.SeekTo(s); else P.Seek(s); break;
             case "volume": var n = N(); if (!double.IsFinite(n)) return false; SetVolume(n, false); break;
             case "play": int i = (int)N(); if (i < 0 || i >= List.Items.Count) return false; Play(List.Items[i]); break;
             case "sid": var sid = v.GetString() ?? ""; if (sid != "no" && !int.TryParse(sid, out _)) return false; PickSub(sid); break;

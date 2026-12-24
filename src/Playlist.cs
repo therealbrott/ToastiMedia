@@ -17,9 +17,13 @@ public sealed class MediaItem : INotifyPropertyChanged
     /// <summary>Playing from a torrent. The real address is worked out at play time, because it changes.</summary>
     public bool IsTorrent => Path.StartsWith("torrent:", StringComparison.Ordinal);
     public string? Source { get; set; }
-    public bool IsLocal => !IsUrl && !IsTorrent;
+    /// <summary>A page for the mini browser.</summary>
+    public bool IsWeb => Path.StartsWith("web:https://", StringComparison.Ordinal);
+    /// <summary>Addon links can carry the user's account key, so they are never written to history, the saved queue or shared playlists.</summary>
+    public bool Private => AddonId != null || Headers != null;
+    public bool IsLocal => !IsUrl && !IsTorrent && !IsWeb;
     public bool IsUrl => Media.IsUrl(Path);
-    public string Folder => IsTorrent ? "Downloads" : IsUrl ? new Uri(Path).Host : System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(Path) ?? "") ?? "";
+    public string Folder => IsTorrent ? "Downloads" : IsWeb ? new Uri(Path[4..]).Host.Replace("www.", "") : IsUrl ? new Uri(Path).Host : System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(Path) ?? "") ?? "";
     bool _playing;
     public bool Playing { get => _playing; set { _playing = value; PropertyChanged?.Invoke(this, new(nameof(Playing))); } }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -47,7 +51,7 @@ public static partial class Media
     public static MediaItem Item(string path, string? title = null) => new()
     {
         Path = path,
-        Title = !string.IsNullOrWhiteSpace(title) ? title : IsUrl(path) ? Uri.UnescapeDataString(path.Split('/').Last(x => x != "")) : System.IO.Path.GetFileNameWithoutExtension(path)
+        Title = !string.IsNullOrWhiteSpace(title) ? title : IsUrl(path) ? Uri.UnescapeDataString(new Uri(path).AbsolutePath.Split('/').LastOrDefault(x => x != "") ?? new Uri(path).Host) : System.IO.Path.GetFileNameWithoutExtension(path)
     };
 
     /// <summary>Turns any mix of files, folders, playlists and links into playable items.</summary>
@@ -83,6 +87,8 @@ public static partial class Media
             {
                 if (loc.Contains("://")) return;
                 loc = System.IO.Path.GetFullPath(loc, dir);
+                // Just looking at a file on another computer makes Windows offer it the user's sign-in, so a playlist may only name network files on the share it came from itself.
+                if (loc.StartsWith(@"\\") && !string.Equals(System.IO.Path.GetPathRoot(loc), System.IO.Path.GetPathRoot(dir), StringComparison.OrdinalIgnoreCase)) return;
             }
             o.Add(Item(loc, title));
         }
@@ -108,7 +114,7 @@ public static partial class Media
         foreach (var l in lines.Select(x => x.Trim('\uFEFF', ' ', '\t')))
         {
             // An HLS manifest is one stream, not a list of videos.
-            if (l.StartsWith("#EXT-X-")) return [Item(System.IO.Path.GetFullPath(file))];
+            if (l.StartsWith("#EXT-X-")) return lines.Any(x => x.Contains(@"\\") || x.Contains("//") && !x.Contains("http://", StringComparison.OrdinalIgnoreCase) && !x.Contains("https://", StringComparison.OrdinalIgnoreCase) || x.Contains("file:", StringComparison.OrdinalIgnoreCase)) ? [] : [Item(System.IO.Path.GetFullPath(file))];
             if (l.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase)) { int c = l.LastIndexOf(','); next = c > 0 ? l[(c + 1)..] : null; }
             else if (l != "" && l[0] != '#') { Add(l, next); next = null; }
         }
@@ -121,11 +127,11 @@ public static partial class Media
         {
             XNamespace n = "http://xspf.org/ns/0/";
             new XDocument(new XElement(n + "playlist", new XAttribute("version", 1), new XElement(n + "trackList",
-                items.Where(i => !i.IsTorrent).Select(i => new XElement(n + "track", new XElement(n + "location", new Uri(i.Path).AbsoluteUri), new XElement(n + "title", i.Title)))))).Save(file);
+                items.Where(i => !i.IsTorrent && !i.IsWeb && !i.Private).Select(i => new XElement(n + "track", new XElement(n + "location", new Uri(i.Path).AbsoluteUri), new XElement(n + "title", i.Title)))))).Save(file);
             return;
         }
         var sb = new StringBuilder("#EXTM3U\n");
-        foreach (var i in items.Where(i => !i.IsTorrent)) sb.Append("#EXTINF:-1,").Append(i.Title.ReplaceLineEndings(" ")).Append('\n').Append(i.Path).Append('\n');
+        foreach (var i in items.Where(i => !i.IsTorrent && !i.IsWeb && !i.Private)) sb.Append("#EXTINF:-1,").Append(i.Title.ReplaceLineEndings(" ")).Append('\n').Append(i.Path).Append('\n');
         File.WriteAllText(file, sb.ToString(), new UTF8Encoding(false));
     }
 }

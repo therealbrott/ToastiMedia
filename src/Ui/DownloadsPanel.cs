@@ -92,5 +92,5 @@ public sealed class DownloadsPanel : UserControl
         return new Grid { ColumnDefinitions = new("*,Auto,Auto"), MinHeight = 40, Children = { t, info.At(1), btns.At(2) } };
     }
 
-    static void Show(string path) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", path } }); } catch { } }
+    static void Show(string path) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { ArgumentList = { "/select,", path } }); } catch { } }
 }

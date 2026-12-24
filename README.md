@@ -23,6 +23,8 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 - **Phone remote:** scan a code and control playback from a phone browser on the same Wi-Fi. Off until you turn it on.
 - **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent results from addons are not played.
 - **Updates itself:** checks GitHub when it starts and downloads only what changed. You can switch it to only tell you, or off. How it works: [docs/UPDATES.md](docs/UPDATES.md).
+- **Mini browser:** YouTube, OSN+ or any site, with optional uBlock Origin Lite, SponsorBlock and Dark Reader. It uses the Edge engine already in Windows and no memory until you open it.
+- **Remembers:** your queue, last video and history, each with its own off switch.
 - **Fits into Windows:** hide in the tray, start with Windows, keyboard and headset media buttons, a mini player (`Ctrl+M`), a sleep timer, and themes that follow Windows' light and dark mode.
 - **Your own torrents:** open a .torrent file or paste a magnet link, choose the files you want, and play video or music while it downloads. Press `Ctrl+D`. Other people in a torrent can see your internet address, so only add things you have the right to share.
 - **Auto captions (experimental):** written on your PC by a speech model, with nothing uploaded. Off until you turn it on.
@@ -39,15 +41,30 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 | N, P | Next, previous | L | Repeat a section |
 | Ctrl + O | Open files | Ctrl + P | Playlist |
 | F2 | Settings | F3 | Phone remote |
+| Ctrl + W | Mini browser | Y | History |
+| Ctrl + M | Mini player | | |
 
 All of them can be changed in Settings, Shortcuts.
 
 ## Your data
 
-Settings, history and captions stay in `%APPDATA%\ToastiMedia`. To keep them beside the app instead, for example on a USB stick, put an empty file named `portable` next to `ToastiMedia.exe`. The app goes online only for links you open, addons you add and caption models you choose to download.
+Settings, history and captions stay in `%APPDATA%\ToastiMedia`. To keep them beside the app instead, for example on a USB stick, put an empty file named `portable` next to `ToastiMedia.exe`. The app goes online for update checks (you can switch them off), the mini browser and its extensions, links you open, addons you add, torrents you start and caption models you download.
 
 ## Build it yourself
 
 Install the .NET 10 SDK and 7-Zip, then run `powershell -ExecutionPolicy Bypass -File build.ps1`. Keep the project in a short path.
+
+## Contributors
+
+| Who | What | Share |
+|---|---|---|
+| [@therealbrott](https://github.com/therealbrott) | Creator: the idea, features, design decisions, testing and publishing | 60% |
+| Claude | Code, written to their direction | 40% |
+
+Shares are a rough estimate of the whole project, not a count of lines.
+
+## Security
+
+Found a hole? Open an issue titled "Security" without the details, and a private way to send them will follow.
 
 Licensed under GPL v3. See NOTICE.md for the software it's built on.

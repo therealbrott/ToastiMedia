@@ -20,8 +20,11 @@ Get-Checked 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base
 
 $out = Join-Path $root 'dist\ToastiMedia'
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+# Never reuse files from a test build.
+if (Test-Path "$root\src\obj\Release") { Remove-Item "$root\src\obj\Release" -Recurse -Force }
 & $dotnet publish "$root\src\ToastiMedia.csproj" -c Release -o $out -nologo -v q -m:1 -nodeReuse:false -p:UseSharedCompilation=false -p:PublishReadyToRun=true
 if ($LASTEXITCODE) { throw 'Build failed' }
+if ([Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$out\ToastiMedia.dll")).Contains('TOASTIMEDIA_API') -or [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$out\ToastiMedia.dll"), 1, (Get-Item "$out\ToastiMedia.dll").Length - 1).Contains('TOASTIMEDIA_API')) { throw 'This is a test build' }
 Copy-Item "$root\LICENSE", "$root\NOTICE.md" $out
 # The updater reads this list to fetch only what changed. Upload it to the release next to the zip.
 $base = (Resolve-Path $out).Path.Length + 1

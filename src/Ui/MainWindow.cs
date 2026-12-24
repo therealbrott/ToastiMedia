@@ -21,18 +21,19 @@ public sealed partial class MainWindow : Window
     public readonly Playlist List = new();
     readonly VideoView _video;
     readonly SeekBar _seek = new();
+    readonly Border _webBack = new Border { IsVisible = false }.Res(Border.BackgroundProperty, "TBg");
     readonly Border _top, _bar, _side, _hover, _sheetBox;
     readonly Panel _root, _idle, _sheet, _stage;
     readonly StackPanel _toasts = new() { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
     readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     readonly TextBlock _time = Ui.Text("0:00", "num"), _dur = Ui.Text("0:00", "num", "muted"), _hoverText = Ui.Text("", "num"), _count = Ui.Text("", "muted");
     readonly Image _hoverImg = new() { Width = 208, Height = 117, Stretch = Stretch.Uniform };
-    readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _downBtn, _pinBtn, _updBtn, _gearBtn;
+    readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _webBtn, _downBtn, _pinBtn, _updBtn, _gearBtn;
     readonly Slider _vol = new() { Minimum = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center, Focusable = false };
     readonly ListBox _items = new() { SelectionMode = SelectionMode.Multiple };
     readonly TextBox _filter = new() { PlaceholderText = "Filter playlist" };
     readonly StackPanel _recent = new() { Spacing = 2 };
-    readonly StackPanel _timeBox;
+    readonly StackPanel _timeBox; readonly LayoutTransformControl _scaler; readonly Panel _shell;
     readonly ToastMark _mark = new() { Width = 116, Height = 116 };
     readonly ProgressBar _busy = new() { IsIndeterminate = true, Width = 160, IsVisible = false, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(100) }, _saver = new() { Interval = TimeSpan.FromMilliseconds(600) };
@@ -66,6 +67,7 @@ public sealed partial class MainWindow : Window
         _fwdBtn = Ui.Icon(Icons.Fwd, "Skip forward", () => Do("forward"));
         _listBtn = Ui.Icon(Icons.List, "Playlist", () => Do("playlist"));
         _addonBtn = Ui.Icon(Icons.Grid, "Addons", () => Do("addons"));
+        _webBtn = Ui.Icon(Icons.Globe, "Mini browser", () => Do("browser"));
         _downBtn = Ui.Icon(Icons.Down, "Downloads", () => Do("downloads"));
         _pinBtn = Ui.Icon(Icons.Pin, "Keep on top", () => Do("ontop"), 16);
         _vol.ValueChanged += (_, e) => { if (Math.Abs(S.Volume - e.NewValue) > .4) SetVolume(e.NewValue, false); };
@@ -89,7 +91,7 @@ public sealed partial class MainWindow : Window
         _timeBox = Ui.Line(5, _time, Ui.Text("/", "muted"), _dur); _timeBox.Margin = new(10, 0, 0, 0);
         var left = Ui.Line(2, _volBtn, _vol, _timeBox);
         var mid2 = Ui.Line(4, _shufBtn, Ui.Icon(Icons.Prev, "Previous", () => Do("previous")), _backBtn, _play, _fwdBtn, Ui.Icon(Icons.Next, "Next", () => Do("next")), _loopBtn);
-        var right = Ui.Line(2, _ccBtn, _audBtn, _spdBtn, _shotBtn, _addonBtn, _downBtn, _listBtn, _fullBtn); right.HorizontalAlignment = HorizontalAlignment.Right;
+        var right = Ui.Line(2, _ccBtn, _audBtn, _spdBtn, _shotBtn, _addonBtn, _downBtn, _webBtn, _listBtn, _fullBtn); right.HorizontalAlignment = HorizontalAlignment.Right;
         var ctl = new Grid { ColumnDefinitions = new("*,Auto,*"), Children = { left, mid2.At(1), right.At(2) } };
         _bar = new Border { Child = Ui.Stack(4, _seek, ctl), VerticalAlignment = VerticalAlignment.Bottom };
         _bar.PointerPressed += (_, e) => e.Handled = true;
@@ -114,7 +116,7 @@ public sealed partial class MainWindow : Window
         _mark.RenderTransformOrigin = RelativePoint.Center;
         var drop = Ui.Text("Drop something in", "h1"); drop.HorizontalAlignment = HorizontalAlignment.Center;
         var sub = Ui.Text("Videos, music, folders, playlists, subtitles or a link.", "muted"); sub.HorizontalAlignment = HorizontalAlignment.Center;
-        var acts = Ui.Line(8, Ui.Btn("Open files", () => Do("open"), true), Ui.Btn("Open folder", () => Do("openfolder")), Ui.Btn("Open link", () => Do("openurl"))); acts.HorizontalAlignment = HorizontalAlignment.Center; acts.Margin = new(0, 12, 0, 0);
+        var acts = Ui.Line(8, Ui.Btn("Open files", () => Do("open"), true), Ui.Btn("Open folder", () => Do("openfolder")), Ui.Btn("Open link", () => Do("openurl")), Ui.Btn("YouTube", () => OpenWeb("https://www.youtube.com/"))); acts.HorizontalAlignment = HorizontalAlignment.Center; acts.Margin = new(0, 12, 0, 0);
         var mid = Ui.Stack(8, _mark, drop, sub, acts, _recent); _recent.Margin = new(0, 20, 0, 0); _recent.Width = 420;
         mid.HorizontalAlignment = HorizontalAlignment.Center; mid.VerticalAlignment = VerticalAlignment.Center; mid.Margin = new(16, 40, 16, 110);
         _idle = new Panel { Children = { mid } }.Res(Panel.BackgroundProperty, "TBg");
@@ -127,8 +129,8 @@ public sealed partial class MainWindow : Window
 
         // The video paints outside Avalonia's own drawing, so it can't be clicked by itself. This panel takes its clicks.
         _stage = new Panel { Background = Brushes.Transparent, Children = { _video } };
-        _root = new Panel { Children = { _stage, _idle, _busy, _bar, _hover, _toasts, _side, _sheet, _top } };
-        Content = new LayoutTransformControl { Child = _root };
+        _root = new Panel { Children = { _stage, _idle, _busy, _bar, _hover, _webBack, _toasts, _side, _sheet, _top } };
+        _scaler = new LayoutTransformControl { Child = _root }; _shell = new Panel { Children = { _scaler } }; Content = _shell;
         Fx.On = false; Fx.Show(_side, false, "translateX(60px)"); Fx.Show(_sheet, false, "translateY(24px)"); Fx.Show(_top, true, "translateY(-24px)"); Fx.Show(_bar, true, "translateY(40px)"); Fx.Show(_idle, true);
 
         Wire(); BuildActions(); ApplyLook(); FillRecent();
@@ -243,7 +245,7 @@ public sealed partial class MainWindow : Window
         _side.Margin = new(0, 44, 12, fl ? 124 : 112);
         _toasts.VerticalAlignment = S.ToastSide == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom; _toasts.Margin = S.ToastSide == "top" ? new(20, 56, 20, 0) : new(20, 0, 20, 126);
         _seek.Style2 = S.SeekStyle; _seek.InvalidateVisual();
-        ((LayoutTransformControl)Content!).LayoutTransform = Math.Abs(S.UiScale - 1) < .01 ? null : new ScaleTransform(S.UiScale, S.UiScale);
+        _scaler.LayoutTransform = Math.Abs(S.UiScale - 1) < .01 ? null : new ScaleTransform(S.UiScale, S.UiScale);
         Topmost = S.OnTop || _mini; _pinBtn.Classes.Set("on", S.OnTop);
         _vol.Maximum = Math.Max(100, S.VolumeMax); _vol.Value = S.Volume;
         _tick.Interval = TimeSpan.FromMilliseconds(S.Quality == "potato" ? 250 : 100);
@@ -262,8 +264,9 @@ public sealed partial class MainWindow : Window
         double room = (w - 40 - 152 - (_backBtn.IsVisible ? 88 : 0) - (_shufBtn.IsVisible ? 88 : 0)) / 2, l = room, r = room;
         void Fit(ref double left, Control c, double need, bool want = true) { c.IsVisible = want && left >= need; if (c.IsVisible) left -= need; }
         Fit(ref l, _timeBox, _time.Text?.Length > 5 || _dur.Text?.Length > 5 ? 142 : 100); Fit(ref l, _volBtn, 42); Fit(ref l, _vol, 100);
-        Fit(ref r, _fullBtn, 40); Fit(ref r, _listBtn, 42); Fit(ref r, _ccBtn, 42); Fit(ref r, _audBtn, 42); Fit(ref r, _spdBtn, 50, S.ShowSpeed); Fit(ref r, _downBtn, 42); Fit(ref r, _addonBtn, 42); Fit(ref r, _shotBtn, 42, S.ShowShot);
+        Fit(ref r, _fullBtn, 40); Fit(ref r, _listBtn, 42); Fit(ref r, _ccBtn, 42); Fit(ref r, _audBtn, 42); Fit(ref r, _spdBtn, 50, S.ShowSpeed); Fit(ref r, _webBtn, 42); Fit(ref r, _downBtn, 42); Fit(ref r, _addonBtn, 42); Fit(ref r, _shotBtn, 42, S.ShowShot);
         _pinBtn.IsVisible = _gearBtn.IsVisible = !_mini;
+        LayWeb();
         _side.Width = Math.Min(360, Math.Max(260, w - 24));
         _recent.IsVisible = _recent.Children.Count > 0 && Bounds.Height > 560 && w > 480;
     }

@@ -21,6 +21,7 @@ public sealed class RemoteServer(Func<string> state, Func<string> list, Func<str
     public int Clients => _clients;
     public event Action? ClientsChanged;
 
+    void NewPin() => Pin = RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6");
     public static string NewToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
     /// <summary>The address a phone on the same network can reach: the adapter that has a gateway.</summary>
@@ -45,7 +46,7 @@ public sealed class RemoteServer(Func<string> state, Func<string> list, Func<str
     {
         Stop();
         _token = token; Error = null; _badPins = 0;
-        Pin = RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6");
+        NewPin();
         try
         {
             var l = new TcpListener(IPAddress.Any, port); l.Start(32); _l = l;
@@ -83,15 +84,17 @@ public sealed class RemoteServer(Func<string> state, Func<string> list, Func<str
         using var to = CancellationTokenSource.CreateLinkedTokenSource(ct); to.CancelAfter(8000);
         var req = (await Line(s, to.Token))?.Split(' ');
         if (req is not { Length: >= 2 }) return;
-        int len = 0; string auth = "";
+        int len = 0; string auth = "", host = "";
         for (int i = 0; i < 64; i++)
         {
             var h = await Line(s, to.Token); if (h == null) return; if (h == "") break;
             int k = h.IndexOf(':'); if (k < 0) continue;
             var name = h[..k].Trim().ToLowerInvariant(); var val = h[(k + 1)..].Trim();
             if (name == "content-length") int.TryParse(val, out len);
-            if (name == "x-token") auth = val;
+            if (name == "x-token") auth = val; if (name == "host") host = val;
         }
+        // Phones use the address from the QR code. A name here means a website is trying to reach this PC through the browser.
+        if (host.Split(':')[0] is var at && at != "localhost" && !IPAddress.TryParse(at, out _)) { await Send(ns, 403, "text/plain", "use the address shown in ToastiMedia"); return; }
         if (len is < 0 or > 65536) { await Send(ns, 413, "text/plain", "too large"); return; }
         var body = new byte[len]; await s.ReadExactlyAsync(body, to.Token);
         string m = req[0], path = req[1].Split('?')[0];
@@ -125,7 +128,7 @@ public sealed class RemoteServer(Func<string> state, Func<string> list, Func<str
         string? pin = null;
         try { using var d = JsonDocument.Parse(body); pin = d.RootElement.GetProperty("pin").GetString(); } catch { }
         if (pin == Pin) { _badPins = 0; await Send(ns, 200, "application/json", JsonSerializer.Serialize(new { token = _token })); return; }
-        if (Interlocked.Increment(ref _badPins) >= 5) { _badPins = 0; Interlocked.Exchange(ref _lockUntil, Environment.TickCount64 + 60000); }
+        if (Interlocked.Increment(ref _badPins) >= 5) { _badPins = 0; NewPin(); Interlocked.Exchange(ref _lockUntil, Environment.TickCount64 + 60000); ClientsChanged?.Invoke(); }
         await Send(ns, 403, "application/json", """{"error":"Wrong code"}""");
     }
 

@@ -13,9 +13,9 @@ public static class Updater
     public const string Page = "https://github.com/therealbrott/ToastiMedia/releases/latest";
     const string Zip = "ToastiMedia-win-x64.zip", List = "files.json", Inner = "ToastiMedia/";
 #if TESTHOOK
-    static readonly string Api = Environment.GetEnvironmentVariable("TOASTIMEDIA_API") ?? "http://127.0.0.1:1/";
+    static readonly string Api = Environment.GetEnvironmentVariable("TOASTIMEDIA_API") ?? "http://127.0.0.1:1"; const string Files = "http://127.0.0.1:8399/";
 #else
-    const string Api = "https://api.github.com/repos/therealbrott/ToastiMedia/releases/latest";
+    const string Api = "https://api.github.com/repos/therealbrott/ToastiMedia/releases", Files = "https://github.com/therealbrott/ToastiMedia/releases/download/";
 #endif
 
     public enum State { Idle, Checking, UpToDate, Available, Downloading, Ready, Failed }
@@ -28,7 +28,8 @@ public static class Updater
     public static event Action? Changed;
 
     public sealed record Entry(string path, long size, string sha256);
-    public sealed record Staged(string version, List<Entry> files);
+    public sealed record Staged(string version, List<Entry> files, bool back = false);
+    public sealed record Past(Version Version, DateTime Date);
     sealed record Release(Version Version, string ZipUrl, string ListUrl, string ListDigest);
 
     static readonly string App = Path.GetFullPath(AppContext.BaseDirectory), Work = Path.Combine(App, "update"), New = Path.Combine(Work, "new"), Old = Path.Combine(Work, "old");
@@ -71,25 +72,64 @@ public static class Updater
         }
         catch (Exception e)
         {
-            Set(State.Failed, e switch { HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "No release was found.", HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } => "GitHub is busy. Try again later.",
-                HttpRequestException or TaskCanceledException => "Couldn't reach GitHub.", IOException x when (x.HResult & 0xFFFF) is 112 or 39 => "There isn't enough free disk space.", _ => e.Message });
+            Set(State.Failed, Why(e));
         }
         finally { Gate.Release(); }
     }
 
     static async Task<Release?> Find(HttpClient http)
     {
-        using var d = JsonDocument.Parse(await http.GetStringAsync(Api)); var r = d.RootElement;
-        if (!Version.TryParse(r.GetProperty("tag_name").GetString()?.TrimStart('v'), out var v) || v.Build < 0 || new Version(v.Major, v.Minor, v.Build) is var n && n <= Current) return null;
+        using var d = JsonDocument.Parse(await http.GetStringAsync(Api + "/latest")); var r = d.RootElement;
+        if (Number(r) is not { } n || n <= Current) return null;
         Notes = r.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
+        return Parse(r, n);
+    }
+
+    static Version? Number(JsonElement r) => Version.TryParse(r.GetProperty("tag_name").GetString()?.TrimStart('v'), out var v) && v.Build >= 0 ? new(v.Major, v.Minor, v.Build) : null;
+    static bool Published(JsonElement r) => !(r.TryGetProperty("draft", out var d) && d.GetBoolean()) && !(r.TryGetProperty("prerelease", out var p) && p.GetBoolean());
+
+    static Release Parse(JsonElement r, Version n)
+    {
         JsonElement Asset(string name) => r.GetProperty("assets").EnumerateArray().FirstOrDefault(a => a.GetProperty("name").GetString() == name) is { ValueKind: JsonValueKind.Object } a ? a : throw new InvalidDataException("This release can't be installed from inside the app. Download it from its page.");
-        static string Url(JsonElement a) => a.GetProperty("browser_download_url").GetString()!;
+        // Only files attached to this app's own releases, wherever the answer came from.
+        static string Url(JsonElement a) => a.GetProperty("browser_download_url").GetString() is { } u && u.StartsWith(Files, StringComparison.Ordinal) ? u : throw new InvalidDataException("This release points somewhere other than ToastiMedia's page.");
         var list = Asset(List);
         return new(n, Url(Asset(Zip)), Url(list), list.GetProperty("digest").GetString() is { } g && g.StartsWith("sha256:") ? g[7..] : throw new InvalidDataException("GitHub gave no checksum for this release."));
     }
 
+    /// <summary>Older versions that are really published and can be checked file by file. 1.0.0 has no file list, so it never appears.</summary>
+    public static async Task<List<Past>> Older()
+    {
+        using var http = Client(); using var d = JsonDocument.Parse(await http.GetStringAsync(Api + "?per_page=50")); var o = new List<Past>();
+        foreach (var r in d.RootElement.EnumerateArray())
+            if (Published(r) && Number(r) is { } n && n < Current) try { Parse(r, n); o.Add(new(n, r.GetProperty("published_at").GetDateTime())); } catch (Exception e) when (e is InvalidDataException or KeyNotFoundException or InvalidOperationException) { }
+        return o.OrderByDescending(x => x.Version).ToList();
+    }
+
+    /// <summary>Gets an older version ready. It is looked up on GitHub again now, so one that was withdrawn is refused, and it passes the same checks as an update.</summary>
+    public static async Task<bool> GoBack(Version to)
+    {
+        if (to >= Current || !await Gate.WaitAsync(0)) return false;
+        try
+        {
+            if (!CanWrite()) { Set(State.Failed, "ToastiMedia's folder is read-only."); return false; }
+            FileStream hold; try { hold = new FileStream(Path.Combine(Work, "busy"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); } catch (IOException) { return false; }
+            using (hold) using (var http = Client())
+            {
+                Latest = to; Notes = ""; Set(State.Downloading); using var d = JsonDocument.Parse(await http.GetStringAsync($"{Api}/tags/v{to}"));
+                if (!Published(d.RootElement) || Number(d.RootElement) != to) throw new InvalidDataException("That version isn't published.");
+                await Fetch(http, Parse(d.RootElement, to), true); Set(State.Ready); return true;
+            }
+        }
+        catch (Exception e) { Set(State.Failed, Why(e)); return false; }
+        finally { Gate.Release(); }
+    }
+
+    static string Why(Exception e) => e switch { HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "That version isn't on GitHub.", HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } => "GitHub is busy. Try again later.",
+        HttpRequestException or TaskCanceledException => "Couldn't reach GitHub.", IOException x when (x.HResult & 0xFFFF) is 112 or 39 => "There isn't enough free disk space.", _ => e.Message };
+
     /// <summary>Downloads what differs from the running copy into update\new, then marks it ready to install.</summary>
-    static async Task Fetch(HttpClient http, Release r)
+    static async Task Fetch(HttpClient http, Release r, bool back = false)
     {
         var raw = await http.GetByteArrayAsync(r.ListUrl);
         if (!Convert.ToHexString(SHA256.HashData(raw)).Equals(r.ListDigest, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The update's file list didn't match its checksum.");
@@ -114,7 +154,7 @@ public static class Updater
                 if (!Same(to, e)) throw new InvalidDataException(e.path + " arrived damaged.");
             }
         });
-        await File.WriteAllTextAsync(Marker + ".tmp", JsonSerializer.Serialize(new Staged(r.Version.ToString(), want))); File.Move(Marker + ".tmp", Marker, true);
+        await File.WriteAllTextAsync(Marker + ".tmp", JsonSerializer.Serialize(new Staged(r.Version.ToString(), want, back))); File.Move(Marker + ".tmp", Marker, true);
     }
 
     /// <summary>Turns a listed path into a real one, refusing anything outside the app or inside the user's own data.</summary>
@@ -161,7 +201,7 @@ public static class Updater
                 try { Process.Start(again); return true; } catch { return false; }
             }
             var s = Read();
-            if (s == null || !allowed || !Version.TryParse(s.version, out var v) || v <= Current) { Wipe(Work); return false; }
+            if (s == null || !allowed && !s.back || !Version.TryParse(s.version, out var v) || (s.back ? v >= Current : v <= Current)) { Wipe(Work); return false; }
             try { if (!s.files.All(f => Same(Target(New, f.path), f))) { Wipe(Work); return false; } } catch { Wipe(Work); return false; }
             // Everything the relaunch needs is loaded now, while the files on disk still match this process.
             var go = Launch(args.Where(a => !a.StartsWith("--after="))); System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(System.ComponentModel.Win32Exception).TypeHandle);

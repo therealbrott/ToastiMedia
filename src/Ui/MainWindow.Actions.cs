@@ -47,7 +47,8 @@ public sealed partial class MainWindow
         A("openfolder", "Open folder", "Ctrl+Shift+O", async () => { var r = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Open folder", AllowMultiple = true }); Open(r.Select(x => x.TryGetLocalPath()).OfType<string>()); });
         A("openurl", "Open link", "Ctrl+U", OpenLink); A("paste", "Play copied link or files", "Ctrl+V", Paste);
         A("savelist", "Save playlist", "Ctrl+Shift+S", SaveList);
-        A("playlist", "Show playlist", "Ctrl+P", () => Fx.Show(_side, !Fx.IsShown(_side), "translateX(60px)", 260));
+        A("playlist", "Show playlist", "Ctrl+P", () => { Fx.Show(_side, !Fx.IsShown(_side), "translateX(60px)", 260); LayWeb(); });
+        A("browser", "Mini browser", "Ctrl+W", () => { if (_web != null) CloseWeb(); else OpenWeb(); }); A("news", "What's new", "", () => Sheet(new NewsPanel(this))); A("history", "History", "Y", () => Sheet(_hist ??= new HistoryPanel(this)));
         A("downloads", "Downloads", "Ctrl+D", () => Sheet(_downs ??= new DownloadsPanel(this)));
         A("addons", "Browse addons", "Ctrl+B", () => Sheet(_addons ??= new AddonsPanel(this))); A("settings", "Settings", "F2", () => ShowSettings());
         A("remote", "Phone remote", "F3", () => ShowSettings("Phone remote"));
@@ -60,7 +61,8 @@ public sealed partial class MainWindow
 
     public void Rekey() { _byKey.Clear(); foreach (var a in Acts) { var k = KeyOf(a); if (k != "") _byKey[k] = a; } }
     public string KeyOf(Act a) => S.Keys.TryGetValue(a.Id, out var k) ? k : a.Key;
-    public void Do(string id) => Acts.FirstOrDefault(a => a.Id == id)?.Run();
+    public void Do(string id) { if (!WebDo(id)) Run(id); }
+    void Run(string id) => Acts.FirstOrDefault(a => a.Id == id)?.Run();
     void Pop(string t) { if (!Fx.IsShown(_bar)) Toast(t); }
 
     void Wire()
@@ -103,7 +105,7 @@ public sealed partial class MainWindow
         Closing += (_, e) =>
         {
             if (!_quit && S.CloseToTray && e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; HideToTray(); return; }
-            NotePos(); SaveShell(); S.Save(); _remote?.Dispose(); _caps.Dispose(); _thumbs.Dispose(); _tick.Stop();
+            NotePos(); SaveShell(); _web?.Shut(); _web = null; S.Save(); _remote?.Dispose(); _caps.Dispose(); _thumbs.Dispose(); _tick.Stop();
         };
         Closed += (_, _) => { P.Dispose(); Tor.Close(); };
     }
@@ -157,6 +159,11 @@ public sealed partial class MainWindow
     public async void Play(MediaItem m, bool remember = true)
     {
         int ver = ++_playVer;
+        if (m.IsWeb)
+        {
+            NotePos(); _loadingFile = false; P.Stop(); Tor.EndStream(); _caps.Stop(); List.Select(m, remember); _items.SelectedItem = m; OpenWeb(m.Path[4..]); Refresh(); SaveSession(); return;
+        }
+        CloseWeb();
         if (m.IsTorrent)
         {
             NotePos(); P.Stop(); _loadingFile = true; List.Select(m, remember); _title.Text = m.Title; Refresh(); Toast("Getting the first pieces");
@@ -170,7 +177,7 @@ public sealed partial class MainWindow
         List.Select(m, remember); _thumbs.Release();
         _pendingStart = S.Resume ? History.ResumeAt(m.Path) : 0; _loadingFile = true;
         P.Load(m, _pendingStart); P.Mpv.Set("speed", S.Speed);
-        _title.Text = m.Title; Title = m.Title + " - ToastiMedia"; _items.SelectedItem = m; _items.ScrollIntoView(m); Refresh();
+        _title.Text = m.Title; Title = m.Title + " - ToastiMedia"; _items.SelectedItem = m; _items.ScrollIntoView(m); Refresh(); SaveSession();
     }
 
     void OnLoaded()
@@ -196,7 +203,7 @@ public sealed partial class MainWindow
             if (++_errors < 5 && S.AutoNext && List.Next(false, "off", true) is { } n) Play(n); return;
         }
         if (r != EndReason.Eof) { if (!_loadingFile) Refresh(); return; }
-        if (List.Current is { } c && S.RememberHistory) History.Note(c.Path, c.Title, 0, P.Duration);
+        if (List.Current is { Private: false } c && S.RememberHistory) History.Note(c.Path, c.Title, 0, P.Duration);
         if (_sleepAtEnd) { _sleepAtEnd = false; Refresh(); return; }
         if ((S.AutoNext || S.Loop == "one") && List.Next(S.Shuffle, S.Loop, true) is { } m) { Play(m); return; }
         if (S.EndAction == "close") Quit(); else { if (WindowState == WindowState.FullScreen) ToggleFull(); Refresh(); }
@@ -204,15 +211,16 @@ public sealed partial class MainWindow
 
     void NotePos()
     {
-        if (S.RememberHistory && List.Current is { } c && !P.Idle && P.Duration > 0 && !_loadingFile) { History.Note(c.Path, c.Title, P.Time, P.Duration); FillRecent(); }
+        if (S.RememberHistory && List.Current is { Private: false } c && !P.Idle && P.Duration > 0 && !_loadingFile) { History.Note(c.Path, c.Title, P.Time, P.Duration); FillRecent(); }
     }
 
     void FillRecent()
     {
         _recent.Children.Clear(); if (!S.RememberHistory) return;
-        var h = History.Items.Where(x => Media.IsUrl(x.Path) || File.Exists(x.Path)).Take(4).ToList();
+        var h = History.Items.Where(x => Media.IsUrl(x.Path) || x.Path.StartsWith("web:") || x.Path.StartsWith("torrent:") || File.Exists(x.Path)).Take(4).ToList();
         if (h.Count > 0) { var t = Ui.Text("Recent", "muted"); t.Margin = new(12, 0, 0, 4); _recent.Children.Add(t); }
-        foreach (var x in h) _recent.Children.Add(Ui.Row(x.Title + (History.ResumeAt(x.Path) is > 0 and var p ? $"  ({Ui.Time(p)})" : ""), false, () => { var m = List.Items.FirstOrDefault(i => i.Path == x.Path); if (m == null) List.Items.Add(m = Media.Item(x.Path, x.Title)); Play(m); }));
+        foreach (var x in h) _recent.Children.Add(Ui.Row(x.Title + (History.ResumeAt(x.Path) is > 0 and var p ? $"  ({Ui.Time(p)})" : ""), false, () => PlayFrom(x)));
+        if (h.Count > 0) _recent.Children.Add(Ui.Row("See all history", false, () => Do("history")));
     }
 
     void AddSub(string f) { S.SubsOn = true; Save(); P.AddSub(f); Toast("Added " + Path.GetFileName(f)); }
@@ -269,8 +277,8 @@ public sealed partial class MainWindow
     // Sheets and pickers
 
     public void ShowSettings(string? section = null) { _settings ??= new SettingsPanel(this); if (section != null) { bool same = _settings.Current == section; _settings.Go(section); if (!same && Fx.IsShown(_sheet) && _sheetBox.Child == _settings) return; } Sheet(_settings); }
-    void Sheet(Control c) { if (Fx.IsShown(_sheet) && _sheetBox.Child == c) { CloseSheet(); return; } _sheetBox.Child = c; Fx.Show(_sheet, true, "translateY(24px)", 240); }
-    public void CloseSheet() { Fx.Show(_sheet, false, "translateY(24px)", 180); Focus(); }
+    void Sheet(Control c) { if (Fx.IsShown(_sheet) && _sheetBox.Child == c) { CloseSheet(); return; } _sheetBox.Child = c; Fx.Show(_sheet, true, "translateY(24px)", 240); LayWeb(); }
+    public void CloseSheet() { Fx.Show(_sheet, false, "translateY(24px)", 180); LayWeb(); Focus(); }
 
     public async Task<List<string>> Pick(string title, bool many, IEnumerable<string> ext)
     {
@@ -278,11 +286,14 @@ public sealed partial class MainWindow
         return r.Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
     }
 
+    /// <summary>Links to the sites people watch on are pages, not media files.</summary>
+    static bool IsPage(string t) => Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme == "https" && new[] { "youtube.com", "youtu.be", "osnplus.com" }.Any(h => u.Host == h || u.Host.EndsWith("." + h));
+
     async void OpenLink()
     {
         var box = new TextBox { PlaceholderText = "https://", Width = 380 };
         var f = new Flyout { Placement = Avalonia.Controls.PlacementMode.Center };
-        void Go() { var t = box.Text?.Trim() ?? ""; if (Media.IsUrl(t) || Torrents.IsTorrent(t)) { f.Hide(); Open([t]); } else Toast("That isn't a link ToastiMedia can open"); }
+        void Go() { var t = box.Text?.Trim() ?? ""; if (Media.IsUrl(t) || Torrents.IsTorrent(t)) { f.Hide(); if (IsPage(t)) OpenWeb(t); else Open([t]); } else Toast("That isn't a link ToastiMedia can open"); }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Go(); e.Handled = true; } };
         f.Content = Ui.Line(8, box, Ui.Btn("Play", Go, true)); f.ShowAt(_root);
         try { if (Clipboard != null && await Clipboard.TryGetTextAsync() is { } c && Media.IsUrl(c.Trim())) box.Text = c.Trim(); } catch { }
@@ -297,7 +308,7 @@ public sealed partial class MainWindow
             var fs = (await Clipboard.TryGetFilesAsync())?.Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
             if (fs is { Count: > 0 }) { Open(fs); return; }
             var t = (await Clipboard.TryGetTextAsync())?.Trim().Trim('"');
-            if (t != null && (Media.IsUrl(t) || Torrents.IsTorrent(t) || File.Exists(t) || Directory.Exists(t))) Open([t]); else Toast("Nothing playable copied");
+            if (t != null && IsPage(t)) OpenWeb(t); else if (t != null && (Media.IsUrl(t) || Torrents.IsTorrent(t) || File.Exists(t) || Directory.Exists(t))) Open([t]); else Toast("Nothing playable copied");
         }
         catch { }
     }
@@ -324,7 +335,7 @@ public sealed partial class MainWindow
         foreach (var m in p) if (_items.SelectedItems?.Contains(m) == false) _items.SelectedItems.Add(m);
     }
     void Sort(Func<MediaItem, string> by) { var l = List.Items.OrderBy(by, Media.Natural).ToList(); for (int i = 0; i < l.Count; i++) { int k = List.Items.IndexOf(l[i]); if (k != i) List.Items.Move(k, i); } }
-    void ShowInFolder() { if (_items.SelectedItem is MediaItem { IsLocal: true } m) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", m.Path } }); } catch { } }
+    void ShowInFolder() { if (_items.SelectedItem is MediaItem { IsLocal: true } m) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { ArgumentList = { "/select,", m.Path } }); } catch { } }
     void ListKeys(object? _, KeyEventArgs e)
     {
         if (e.Key == Key.Delete) { RemoveItems(); e.Handled = true; }
@@ -347,7 +358,7 @@ public sealed partial class MainWindow
         string k = Ui.KeyName(e);
         bool nav = e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown or Key.Space or Key.Enter or Key.Back;
         if (nav && (Fx.IsShown(_sheet) || f is ListBoxItem or ListBox && e.Key is not (Key.Left or Key.Right or Key.Space))) return;
-        if (_byKey.TryGetValue(k, out var a)) { a.Run(); e.Handled = true; }
+        if (_byKey.TryGetValue(k, out var a)) { Do(a.Id); e.Handled = true; }
     }
 
     void Wheel(object? _, PointerWheelEventArgs e)
@@ -429,7 +440,7 @@ public sealed partial class MainWindow
         }
         bool busy = idle || P.Paused || Fx.IsShown(_side) || Fx.IsShown(_sheet) || _bar.IsPointerOver || _top.IsPointerOver || new[] { _ccBtn, _audBtn, _spdBtn }.Any(b => b.Flyout?.IsOpen == true);
         if (!busy && Environment.TickCount64 - _lastMove > S.HideDelay * 1000) Controls(false); else if (busy) Controls(true);
-        if (!idle && !P.Paused && (DateTime.UtcNow - _lastNote).TotalSeconds > 15) { _lastNote = DateTime.UtcNow; if (S.RememberHistory && List.Current is { } c && P.Duration > 0 && !_loadingFile) History.Note(c.Path, c.Title, P.Time, P.Duration); }
+        if (!idle && !P.Paused && (DateTime.UtcNow - _lastNote).TotalSeconds > 15) { _lastNote = DateTime.UtcNow; if (S.RememberHistory && List.Current is { Private: false } c && P.Duration > 0 && !_loadingFile) History.Note(c.Path, c.Title, P.Time, P.Duration); }
         PushRemote(); PushShell(); CheckSleep();
     }
 

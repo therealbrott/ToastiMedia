@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AllowedReferenceRelatedFileExtensions>.none</AllowedReferenceRelatedFileExtensions>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -9,7 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>ToastiMedia</AssemblyName>
     <RootNamespace>ToastiMedia</RootNamespace>
-    <Version Condition="'$(TestVersion)' == ''">1.1.0</Version>
+    <Version Condition="'$(TestVersion)' == ''">1.2.0</Version>
     <Version Condition="'$(TestVersion)' != ''">$(TestVersion)</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -25,13 +27,20 @@
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" ExcludeAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="MonoTorrent" Version="3.0.2" />
     <PackageReference Include="Whisper.net" Version="1.9.6" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
   </ItemGroup>
+  <!-- Only the plain connector is needed, not its WPF and WinForms controls. -->
+  <ItemGroup>
+    <Reference Include="Microsoft.Web.WebView2.Core" HintPath="$(PkgMicrosoft_Web_WebView2)\lib_manual\netcoreapp3.0\Microsoft.Web.WebView2.Core.dll" />
+    <None Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Ui\*.axaml" />
+    <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="changelog.md" />
     <EmbeddedResource Include="Assets\remote.html" LogicalName="remote.html" />
     <EmbeddedResource Include="Assets\toast.ico" LogicalName="toast.ico" />
     <None Include="..\native\models\*.bin" Link="models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

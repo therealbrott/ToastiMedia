@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
+// Load native code only from the app's own folder and Windows, never from whatever folder a video was opened in.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+
 namespace ToastiMedia;
 
 /// <summary>Raw libmpv entry points. See mpv/client.h and mpv/render.h.</summary>

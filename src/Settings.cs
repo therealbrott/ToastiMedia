@@ -145,11 +145,20 @@ public sealed class Settings
     public bool TrayIcon { get; set; }
     public bool MinToTray { get; set; }
     public bool CloseToTray { get; set; }
-    public bool RestoreList { get; set; }
+    public bool KeepQueue { get; set; } = true;
+    public bool KeepLast { get; set; } = true;
     public bool MediaKeys { get; set; } = true;
+
+    // Browser
+    public bool WebLast { get; set; } = true;
+    public bool WebHistory { get; set; } = true;
+    public List<string> WebExtensions { get; set; } = new();
+    public List<string> WebOwnExtensions { get; set; } = new();
+    public Dictionary<string, string> WebExtensionIds { get; set; } = new();
 
     // Updates
     public string Updates { get; set; } = "auto";        // auto | ask | off
+    public bool ShowNews { get; set; } = true;
     public string LastVersion { get; set; } = "";
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -178,7 +187,7 @@ public sealed class Settings
     {
         var s = JsonSerializer.Deserialize<Settings>(json) ?? new();
         if (s.Eq is not { Length: 10 }) s.Eq = new double[10];
-        s.Keys ??= new(); s.Addons ??= new();
+        s.Keys ??= new(); s.Addons ??= new(); s.WebExtensions ??= new(); s.WebOwnExtensions ??= new(); s.WebExtensionIds ??= new();
         return s;
     }
 
@@ -227,5 +236,6 @@ public static class History
         Settings.WriteSafe(FilePath, JsonSerializer.Serialize(Items));
     }
 
+    public static void Remove(string path) { Items.RemoveAll(x => x.Path == path); Settings.WriteSafe(FilePath, JsonSerializer.Serialize(Items)); }
     public static void Clear() { Items.Clear(); try { File.Delete(FilePath); } catch { } }
 }
