@@ -14,8 +14,12 @@ public sealed class MediaItem : INotifyPropertyChanged
     public Dictionary<string, string>? Headers { get; init; }
     /// <summary>Addon lookup key ("movie/tt123") used to find matching online subtitles.</summary>
     public string? AddonId { get; init; }
+    /// <summary>Playing from a torrent. The real address is worked out at play time, because it changes.</summary>
+    public bool IsTorrent => Path.StartsWith("torrent:", StringComparison.Ordinal);
+    public string? Source { get; set; }
+    public bool IsLocal => !IsUrl && !IsTorrent;
     public bool IsUrl => Media.IsUrl(Path);
-    public string Folder => IsUrl ? new Uri(Path).Host : System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(Path) ?? "") ?? "";
+    public string Folder => IsTorrent ? "Downloads" : IsUrl ? new Uri(Path).Host : System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(Path) ?? "") ?? "";
     bool _playing;
     public bool Playing { get => _playing; set { _playing = value; PropertyChanged?.Invoke(this, new(nameof(Playing))); } }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -117,11 +121,11 @@ public static partial class Media
         {
             XNamespace n = "http://xspf.org/ns/0/";
             new XDocument(new XElement(n + "playlist", new XAttribute("version", 1), new XElement(n + "trackList",
-                items.Select(i => new XElement(n + "track", new XElement(n + "location", new Uri(i.Path).AbsoluteUri), new XElement(n + "title", i.Title)))))).Save(file);
+                items.Where(i => !i.IsTorrent).Select(i => new XElement(n + "track", new XElement(n + "location", new Uri(i.Path).AbsoluteUri), new XElement(n + "title", i.Title)))))).Save(file);
             return;
         }
         var sb = new StringBuilder("#EXTM3U\n");
-        foreach (var i in items) sb.Append("#EXTINF:-1,").Append(i.Title.ReplaceLineEndings(" ")).Append('\n').Append(i.Path).Append('\n');
+        foreach (var i in items.Where(i => !i.IsTorrent)) sb.Append("#EXTINF:-1,").Append(i.Title.ReplaceLineEndings(" ")).Append('\n').Append(i.Path).Append('\n');
         File.WriteAllText(file, sb.ToString(), new UTF8Encoding(false));
     }
 }

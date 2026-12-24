@@ -182,7 +182,7 @@ public sealed class Player : IDisposable
         Mpv.Set("start", start > 0 ? N(start) : "none");
         Mpv.Set("force-media-title", m.Title);
         Mpv.Set("sid", "auto"); Mpv.Set("aid", "auto");
-        Mpv.Cmd("loadfile", m.Path);
+        Mpv.Cmd("loadfile", m.Source ?? m.Path);
         Mpv.Set("pause", false);
     }
 

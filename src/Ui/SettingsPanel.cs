@@ -22,7 +22,7 @@ public sealed class SettingsPanel : UserControl
     public SettingsPanel(MainWindow w)
     {
         _w = w;
-        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Experimental", Experimental), ("App and data", Data)];
+        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Experimental", Experimental), ("App and data", Data)];
         _scroll = new ScrollViewer { Content = _page };
         _find.TextChanged += (_, _) => Build();
         var side = new Border { Width = 200, Padding = new(12, 16), Child = Ui.Stack(12, _find, _nav) }.Res(Border.BackgroundProperty, "TSurface");
@@ -270,6 +270,16 @@ public sealed class SettingsPanel : UserControl
         Input("Name shown on the phone", null, () => S.RemoteName, v => S.RemoteName = v == "" ? "ToastiMedia" : v);
         Input("Port", null, () => S.RemotePort.ToString(), v => { if (int.TryParse(v, out var p) && p is >= 1024 and <= 65535) { S.RemotePort = p; _w.StartRemote(); Dispatcher.UIThread.Post(() => Build()); } });
         Buttons("Unlink all phones", "Linked phones will need to scan or enter a code again.", Ui.Btn("Unlink", () => { S.RemoteToken = RemoteServer.NewToken(); _w.Save(); _w.StartRemote(); Build(); _w.Toast("All phones unlinked"); }));
+    }
+
+    void Downloads()
+    {
+        Note("For torrents you add yourself. Press Ctrl+D to open your downloads.");
+        Buttons("Folder", S.TorrentFolder is { Length: > 0 } f ? f : "Downloads\\ToastiMedia", Ui.Btn("Change", async () => { var r = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new()); if (r.Count > 0 && r[0].TryGetLocalPath() is { } p) { S.TorrentFolder = p; _w.Save(); Build(); _w.Toast("New downloads will go there"); } }));
+        void Apply() => _ = _w.Tor.ApplySettings();
+        Toggle("Keep sharing after finishing", "Off means uploading stops once your files are complete.", () => S.TorrentShare, v => S.TorrentShare = v);
+        Range("Upload limit", "In KB per second. Very low limits can slow your own download.", 10, 2000, 10, () => S.TorrentUp, v => { S.TorrentUp = v; Apply(); }); Range("Download limit", "In KB per second. 0 means no limit.", 0, 20000, 100, () => S.TorrentDown, v => { S.TorrentDown = v; Apply(); });
+        Toggle("Open a port on the router", "Can find more people to download from. Windows may ask about network access.", () => S.TorrentPorts, v => S.TorrentPorts = v, false, Apply);
     }
 
     void Experimental()

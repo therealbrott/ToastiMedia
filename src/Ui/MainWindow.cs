@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
     readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     readonly TextBlock _time = Ui.Text("0:00", "num"), _dur = Ui.Text("0:00", "num", "muted"), _hoverText = Ui.Text("", "num"), _count = Ui.Text("", "muted");
     readonly Image _hoverImg = new() { Width = 208, Height = 117, Stretch = Stretch.Uniform };
-    readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _pinBtn;
+    readonly Button _play, _volBtn, _fullBtn, _loopBtn, _shufBtn, _ccBtn, _audBtn, _spdBtn, _shotBtn, _backBtn, _fwdBtn, _listBtn, _addonBtn, _downBtn, _pinBtn;
     readonly Slider _vol = new() { Minimum = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center, Focusable = false };
     readonly ListBox _items = new() { SelectionMode = SelectionMode.Multiple };
     readonly TextBox _filter = new() { PlaceholderText = "Filter playlist" };
@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(100) }, _saver = new() { Interval = TimeSpan.FromMilliseconds(600) };
     readonly Thumbnails _thumbs = new();
     readonly Captions _caps = new();
+    public readonly Torrents Tor; DownloadsPanel? _downs;
     AddonsPanel? _addons; SettingsPanel? _settings;
 
     public MainWindow(Settings s)
@@ -44,7 +45,7 @@ public sealed partial class MainWindow : Window
         S = s;
         if (!s.RememberSpeed) s.Speed = 1;
         s.SubDelay = s.AudioDelay = 0;
-        P = new Player(s);
+        P = new Player(s); Tor = new Torrents(s);
         Title = "ToastiMedia"; Width = s.WinW; Height = s.WinH; MinWidth = 400; MinHeight = 300;
         ExtendClientAreaToDecorationsHint = true; ExtendClientAreaTitleBarHeightHint = -1; WindowDecorations = WindowDecorations.BorderOnly;
         try { using var ico = typeof(App).Assembly.GetManifestResourceStream("toast.ico"); if (ico != null) Icon = new WindowIcon(ico); } catch { }
@@ -64,6 +65,7 @@ public sealed partial class MainWindow : Window
         _fwdBtn = Ui.Icon(Icons.Fwd, "Skip forward", () => Do("forward"));
         _listBtn = Ui.Icon(Icons.List, "Playlist", () => Do("playlist"));
         _addonBtn = Ui.Icon(Icons.Grid, "Addons", () => Do("addons"));
+        _downBtn = Ui.Icon(Icons.Down, "Downloads", () => Do("downloads"));
         _pinBtn = Ui.Icon(Icons.Pin, "Keep on top", () => Do("ontop"), 16);
         _vol.ValueChanged += (_, e) => { if (Math.Abs(S.Volume - e.NewValue) > .4) SetVolume(e.NewValue, false); };
         Avalonia.Automation.AutomationProperties.SetName(_vol, "Volume");
@@ -83,7 +85,7 @@ public sealed partial class MainWindow : Window
         var left = Ui.Line(2, Ui.Icon(Icons.Prev, "Previous", () => Do("previous")), _backBtn, _play, _fwdBtn, Ui.Icon(Icons.Next, "Next", () => Do("next")), _volBtn, _vol,
             Ui.Line(5, _time, Ui.Text("/", "muted"), _dur));
         ((Control)left.Children[^1]).Margin = new(12, 0, 0, 0); _play.Margin = new(6, 0);
-        var right = Ui.Line(2, _spdBtn, _shufBtn, _loopBtn, _ccBtn, _audBtn, _shotBtn, _addonBtn, _listBtn, _fullBtn);
+        var right = Ui.Line(2, _spdBtn, _shufBtn, _loopBtn, _ccBtn, _audBtn, _shotBtn, _addonBtn, _downBtn, _listBtn, _fullBtn);
         right.HorizontalAlignment = HorizontalAlignment.Right;
         var ctl = new Grid { ColumnDefinitions = new("Auto,*"), Children = { left, right.At(1) } };
         _bar = new Border { Child = Ui.Stack(4, _seek, ctl), VerticalAlignment = VerticalAlignment.Bottom };
@@ -244,8 +246,8 @@ public sealed partial class MainWindow : Window
     {
         double w = Bounds.Width / Math.Max(.5, S.UiScale); if (w < 1) w = S.WinW; if (S.BarLayout == "floating") w = Math.Min(w - 70, 900);
         _backBtn.IsVisible = _fwdBtn.IsVisible = S.ShowSkip && w > 620;
-        _spdBtn.IsVisible = S.ShowSpeed && w > 760; _shotBtn.IsVisible = S.ShowShot && w > 820;
-        _shufBtn.IsVisible = w > 790; _loopBtn.IsVisible = w > 700; _addonBtn.IsVisible = w > 680; _vol.IsVisible = w > 660; _audBtn.IsVisible = w > 520;
+        _spdBtn.IsVisible = S.ShowSpeed && w > 790; _shotBtn.IsVisible = S.ShowShot && w > 860; _downBtn.IsVisible = w > 730;
+        _shufBtn.IsVisible = w > 820; _loopBtn.IsVisible = w > 700; _addonBtn.IsVisible = w > 680; _vol.IsVisible = w > 660; _audBtn.IsVisible = w > 520;
         _side.Width = Math.Min(360, Math.Max(260, w - 24));
         _recent.IsVisible = _recent.Children.Count > 0 && Bounds.Height > 560 && w > 480;
     }

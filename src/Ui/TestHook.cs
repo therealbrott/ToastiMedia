@@ -4,6 +4,16 @@ namespace ToastiMedia;
 /// <summary>Test builds only: runs lines dropped into a file, so checks never have to take over the mouse or keyboard.</summary>
 public sealed partial class MainWindow
 {
+    static MonoTorrent.Client.ClientEngine? _seeder;
+    /// <summary>Shares a folder with this PC only, slowly, so play-while-downloading can be tested without touching the internet.</summary>
+    static async Task Seed(string dir, string torrent)
+    {
+        await new MonoTorrent.TorrentCreator { PieceLength = 262144 }.CreateAsync(new MonoTorrent.TorrentFileSource(dir), torrent);
+        var b = new MonoTorrent.Client.EngineSettingsBuilder { DhtEndPoint = null, AllowPortForwarding = false, AllowLocalPeerDiscovery = false, MaximumUploadRate = 9_000_000, CacheDirectory = torrent + ".cache" };
+        b.ListenEndPoints.Clear(); b.ListenEndPoints["ipv4"] = new(System.Net.IPAddress.Loopback, 8398);
+        _seeder = new(b.ToSettings()); var m = await _seeder.AddAsync(torrent, Path.GetDirectoryName(dir)!); await m.HashCheckAsync(false); await m.StartAsync(); Console.WriteLine($"seeder {m.State} {m.Progress:0}%");
+    }
+
     void StartHook()
     {
         var f = Path.Combine(Settings.Dir, "cmd.txt");
@@ -32,6 +42,11 @@ public sealed partial class MainWindow
                     case "detail": _ = _addons!.Detail(new MetaCard(a[2], a[1], a[3], null, null)); break;
                     case "stream": _addons!.PlayFirst(); break;
                     case "eq": S.Eq = [6, 5, 4, 2, 0, 0, 0, 0, 0, -3]; S.EqOn = true; Save(); break;
+                    case "seed": _ = Seed(a[1], a[2]); break;
+                    case "tpeer": foreach (var m in Tor.Items) _ = m.AddPeerAsync(new MonoTorrent.PeerInfo(new Uri("ipv4://127.0.0.1:8398"))); break;
+                    case "tplay": var tm = Tor.Items[0]; PlayTorrent(tm, tm.Files.First(f => f.Path.EndsWith(a[1]))); break;
+                    case "tstate": foreach (var m in Tor.Items) { o.Add($"{m.State} meta={m.HasMetadata} pct={m.PartialProgress:0.0} up={m.Monitor.UploadRate} conns={m.OpenConnections}"); foreach (var f in m.Files) o.Add($"  {f.Path} {f.Priority} {f.BitField.PercentComplete:0}%"); } o.Add("src=" + List.Current?.Source); break;
+                    case "tresume": foreach (var m in Tor.Items) _ = Tor.Resume(m); break;
                     case "pin": o.Add(_remote?.Pin ?? ""); break;
                 }
             }

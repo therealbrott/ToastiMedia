@@ -21,7 +21,8 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 - **Look:** ten themes, custom colours you can share as text, docked or floating controls, three seek bar styles, adjustable animations.
 - **Picture and sound:** picture controls, crop, rotate, zoom, 10-band equalizer, loudness levelling, speed from 0.1x to 8x.
 - **Phone remote:** scan a code and control playback from a phone browser on the same Wi-Fi. Off until you turn it on.
-- **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent streams are not supported.
+- **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent results from addons are not played.
+- **Your own torrents:** open a .torrent file or paste a magnet link, choose the files you want, and play video or music while it downloads. Press `Ctrl+D`. Other people in a torrent can see your internet address, so only add things you have the right to share.
 - **Auto captions (experimental):** written on your PC by a speech model, with nothing uploaded. Off until you turn it on.
 
 ## Main shortcuts

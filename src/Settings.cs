@@ -115,6 +115,13 @@ public sealed class Settings
     // Addons
     public List<string> Addons { get; set; } = new();
 
+    // Downloads
+    public string TorrentFolder { get; set; } = "";
+    public bool TorrentShare { get; set; }
+    public double TorrentUp { get; set; } = 100;         // KB/s
+    public double TorrentDown { get; set; }              // KB/s, 0 is unlimited
+    public bool TorrentPorts { get; set; }
+
     // Experimental
     public bool Captions { get; set; }
     public string CaptionModel { get; set; } = "base";

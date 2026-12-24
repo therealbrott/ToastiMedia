@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         A("fullscreen", "Full screen", "F", ToggleFull);
         A("next", "Next in playlist", "N", () => { if (List.Next(S.Shuffle, S.Loop, false) is { } m) Play(m); else Toast("End of the playlist"); });
         A("previous", "Previous in playlist", "P", () => { if (!P.Idle && P.Time > 5) P.Seek(0); else if (List.Previous(S.Shuffle) is { } m) Play(m, false); });
-        A("stop", "Stop", "S", () => { NotePos(); P.Stop(); });
+        A("stop", "Stop", "S", () => { _playVer++; NotePos(); _loadingFile = false; P.Stop(); Tor.EndStream(); Refresh(); });
         A("subs", "Subtitles on or off", "V", () => { S.SubsOn = !S.SubsOn; Save(); Toast(S.SubsOn ? "Subtitles on" : "Subtitles off"); });
         A("nextsub", "Next subtitle track", "J", () => { S.SubsOn = true; Save(); P.Mpv.Cmd("cycle", "sub"); }); A("nextaudio", "Next audio track", "A", () => P.Mpv.Cmd("cycle", "audio"));
         A("addsub", "Add subtitle file", "Ctrl+T", async () => { var f = await Pick("Add subtitles", false, Media.Subs); if (f.Count > 0) AddSub(f[0]); });
@@ -43,11 +43,12 @@ public sealed partial class MainWindow
         A("zoomin", "Zoom in", "Ctrl+OemPlus", () => { S.Zoom = Math.Min(3, S.Zoom + .1); Save(); }); A("zoomout", "Zoom out", "Ctrl+OemMinus", () => { S.Zoom = Math.Max(-2, S.Zoom - .1); Save(); }); A("zoomreset", "Reset zoom", "Ctrl+D0", () => { S.Zoom = 0; Save(); });
         A("rotate", "Rotate video", "R", () => { S.Rotate = (S.Rotate + 90) % 360; Save(); });
         A("fit", "Fit, crop or stretch", "Z", () => { S.Fit = S.Fit == "fit" ? "crop" : S.Fit == "crop" ? "stretch" : "fit"; Save(); Toast(S.Fit switch { "crop" => "Crop to fill", "stretch" => "Stretch to fill", _ => "Fit whole picture" }); });
-        A("open", "Open files", "Ctrl+O", async () => Open(await Pick("Open files", true, Media.Video.Concat(Media.Audio).Concat(Media.Lists))));
+        A("open", "Open files", "Ctrl+O", async () => Open(await Pick("Open files", true, Media.Video.Concat(Media.Audio).Concat(Media.Lists).Append(".torrent"))));
         A("openfolder", "Open folder", "Ctrl+Shift+O", async () => { var r = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Open folder", AllowMultiple = true }); Open(r.Select(x => x.TryGetLocalPath()).OfType<string>()); });
         A("openurl", "Open link", "Ctrl+U", OpenLink); A("paste", "Play copied link or files", "Ctrl+V", Paste);
         A("savelist", "Save playlist", "Ctrl+Shift+S", SaveList);
         A("playlist", "Show playlist", "Ctrl+P", () => Fx.Show(_side, !Fx.IsShown(_side), "translateX(60px)", 260));
+        A("downloads", "Downloads", "Ctrl+D", () => Sheet(_downs ??= new DownloadsPanel(this)));
         A("addons", "Browse addons", "Ctrl+B", () => Sheet(_addons ??= new AddonsPanel(this))); A("settings", "Settings", "F2", () => ShowSettings());
         A("remote", "Phone remote", "F3", () => ShowSettings("Phone remote"));
         A("ontop", "Keep on top", "T", () => { S.OnTop = !S.OnTop; Save(); Toast(S.OnTop ? "Staying on top" : "No longer on top"); });
@@ -96,7 +97,7 @@ public sealed partial class MainWindow
         };
         _video.Ready += () => Dispatcher.UIThread.Post(() => { if (Program.Args.Length > 0) { var a = Program.Args; Program.Args = []; Open(a); } });
         Closing += (_, _) => { NotePos(); S.Save(); _remote?.Dispose(); _caps.Dispose(); _thumbs.Dispose(); _tick.Stop(); };
-        Closed += (_, _) => P.Dispose();
+        Closed += (_, _) => { P.Dispose(); Tor.Close(); };
     }
 
     /// <summary>Applies every setting now and writes the file shortly after, so dragging a slider does not hammer the disk.</summary>
@@ -112,6 +113,13 @@ public sealed partial class MainWindow
     public async void Open(IEnumerable<string> inputs)
     {
         var a = inputs.ToList(); if (a.Count == 0) return;
+        // Only torrents the user hands over directly arrive here. Playlists and addons can't add any.
+        var tor = a.Where(Torrents.IsTorrent).ToList();
+        if (tor.Count > 0)
+        {
+            _downs ??= new DownloadsPanel(this); if (!(Fx.IsShown(_sheet) && _sheetBox.Child == _downs)) Sheet(_downs);
+            foreach (var x in tor) await _downs.Add(x); a = a.Except(tor).ToList(); if (a.Count == 0) return;
+        }
         var subs = a.Where(x => Media.IsSub(x) && File.Exists(x)).ToList();
         if (subs.Count == a.Count) { if (P.Idle) Toast("Open a video first, then add subtitles"); else foreach (var s in subs) AddSub(s); return; }
         var got = await Task.Run(() => Media.Expand(a));
@@ -131,10 +139,26 @@ public sealed partial class MainWindow
     }
     Action? _afterLoad;
 
-    public void Play(MediaItem m, bool remember = true)
+    public void PlayTorrent(MonoTorrent.Client.TorrentManager t, MonoTorrent.ITorrentManagerFile f)
     {
+        var key = Torrents.Key(t, f); var m = List.Items.FirstOrDefault(i => i.Path == key);
+        if (m == null) List.Items.Add(m = new MediaItem { Path = key, Title = Path.GetFileNameWithoutExtension(f.Path) }); CloseSheet(); Play(m);
+    }
+
+    int _playVer;
+    public async void Play(MediaItem m, bool remember = true)
+    {
+        int ver = ++_playVer;
+        if (m.IsTorrent)
+        {
+            NotePos(); P.Stop(); _loadingFile = true; List.Select(m, remember); _title.Text = m.Title; Refresh(); Toast("Getting the first pieces");
+            try { m.Source = await Tor.Open(m.Path); }
+            catch (Exception e) { if (ver == _playVer) { _loadingFile = false; Refresh(); if (e is not OperationCanceledException) Toast("Can't play this yet: " + e.Message); } return; }
+            if (ver != _playVer) return; _loadingFile = false;
+        }
+        else Tor.EndStream();
         NotePos(); _caps.Stop(); _capsTrackAdded = false; _capsFile = null;
-        if (!m.IsUrl && !File.Exists(m.Path)) { Toast("File not found: " + m.Title); if (++_errors < 5 && List.Items.Count > 1) { List.Select(m, remember); if (List.Next(false, "off", true) is { } n) Play(n); } return; }
+        if (m.IsLocal && !File.Exists(m.Path)) { Toast("File not found: " + m.Title); if (++_errors < 5 && List.Items.Count > 1) { List.Select(m, remember); if (List.Next(false, "off", true) is { } n) Play(n); } return; }
         List.Select(m, remember); _thumbs.Release();
         _pendingStart = S.Resume ? History.ResumeAt(m.Path) : 0; _loadingFile = true;
         P.Load(m, _pendingStart); P.Mpv.Set("speed", S.Speed);
@@ -149,7 +173,7 @@ public sealed partial class MainWindow
         var tr = P.Tracks();
         if (S.Visualizer != "off" && !tr.Any(t => t.Type == "video") && tr.Any(t => t.Type == "audio")) P.Visualize(S.Visualizer);
         _afterLoad?.Invoke(); _afterLoad = null;
-        if (S.Captions && S.SubsOn && List.Current?.IsUrl == false && tr.Any(t => t.Type == "audio") && !tr.Any(t => t.Type == "sub")) StartCaptions();
+        if (S.Captions && S.SubsOn && List.Current?.IsLocal == true && tr.Any(t => t.Type == "audio") && !tr.Any(t => t.Type == "sub")) StartCaptions();
     }
 
     void OnEnded(EndReason r, string? err)
@@ -201,7 +225,7 @@ public sealed partial class MainWindow
     public void StartCaptions()
     {
         if (List.Current is not { } c) return;
-        _caps.Start(c.Path, P.Duration, () => P.Time, S, Player.HeaderList(c));
+        _caps.Start(c.Source ?? c.Path, P.Duration, () => P.Time, S, Player.HeaderList(c));
     }
     bool IsCaption(Track t) => t.File != null && _capsFile != null && Path.GetFullPath(t.File) == Path.GetFullPath(_capsFile);
 
@@ -248,7 +272,7 @@ public sealed partial class MainWindow
     {
         var box = new TextBox { PlaceholderText = "https://", Width = 380 };
         var f = new Flyout { Placement = Avalonia.Controls.PlacementMode.Center };
-        void Go() { var t = box.Text?.Trim() ?? ""; if (Media.IsUrl(t)) { f.Hide(); Open([t]); } else Toast("That isn't a link ToastiMedia can open"); }
+        void Go() { var t = box.Text?.Trim() ?? ""; if (Media.IsUrl(t) || Torrents.IsTorrent(t)) { f.Hide(); Open([t]); } else Toast("That isn't a link ToastiMedia can open"); }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Go(); e.Handled = true; } };
         f.Content = Ui.Line(8, box, Ui.Btn("Play", Go, true)); f.ShowAt(_root);
         try { if (Clipboard != null && await Clipboard.TryGetTextAsync() is { } c && Media.IsUrl(c.Trim())) box.Text = c.Trim(); } catch { }
@@ -263,7 +287,7 @@ public sealed partial class MainWindow
             var fs = (await Clipboard.TryGetFilesAsync())?.Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
             if (fs is { Count: > 0 }) { Open(fs); return; }
             var t = (await Clipboard.TryGetTextAsync())?.Trim().Trim('"');
-            if (t != null && (Media.IsUrl(t) || File.Exists(t) || Directory.Exists(t))) Open([t]); else Toast("Nothing playable copied");
+            if (t != null && (Media.IsUrl(t) || Torrents.IsTorrent(t) || File.Exists(t) || Directory.Exists(t))) Open([t]); else Toast("Nothing playable copied");
         }
         catch { }
     }
@@ -282,7 +306,7 @@ public sealed partial class MainWindow
     void Refilter() { var q = _filter.Text?.Trim(); _items.ItemsSource = string.IsNullOrEmpty(q) ? List.Items : List.Items.Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Path.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList(); }
     List<MediaItem> Picked() => _items.SelectedItems?.OfType<MediaItem>().ToList() ?? [];
     void RemoveItems() { foreach (var m in Picked()) { if (m == List.Current) { NotePos(); P.Stop(); List.Select(null, false); } List.Items.Remove(m); } if (!string.IsNullOrEmpty(_filter.Text)) Refilter(); }
-    void ClearList() { NotePos(); P.Stop(); List.Clear(); _filter.Text = ""; Refresh(); }
+    void ClearList() { _playVer++; NotePos(); P.Stop(); Tor.EndStream(); List.Clear(); _filter.Text = ""; Refresh(); }
     void MoveItems(int d)
     {
         var p = Picked().OrderBy(m => List.Items.IndexOf(m) * -d).ToList();
@@ -290,7 +314,7 @@ public sealed partial class MainWindow
         foreach (var m in p) if (_items.SelectedItems?.Contains(m) == false) _items.SelectedItems.Add(m);
     }
     void Sort(Func<MediaItem, string> by) { var l = List.Items.OrderBy(by, Media.Natural).ToList(); for (int i = 0; i < l.Count; i++) { int k = List.Items.IndexOf(l[i]); if (k != i) List.Items.Move(k, i); } }
-    void ShowInFolder() { if (_items.SelectedItem is MediaItem { IsUrl: false } m) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", m.Path } }); } catch { } }
+    void ShowInFolder() { if (_items.SelectedItem is MediaItem { IsLocal: true } m) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", m.Path } }); } catch { } }
     void ListKeys(object? _, KeyEventArgs e)
     {
         if (e.Key == Key.Delete) { RemoveItems(); e.Handled = true; }
@@ -354,7 +378,7 @@ public sealed partial class MainWindow
     void Hover(double? t)
     {
         if (t is not { } x || P.Duration <= 0) { _hover.IsVisible = false; return; }
-        bool pic = S.Thumbnails && P.HasVideo && List.Current is { IsUrl: false };
+        bool pic = S.Thumbnails && P.HasVideo && List.Current is { IsLocal: true };
         _hoverImg.IsVisible = pic;
         var ch = _seek.Chapters.LastOrDefault(c => c.Time <= x); _hoverText.Text = Ui.Time(x) + (ch != null && _seek.Chapters.Count > 1 ? "  " + ch.Title : "");
         _hover.IsVisible = true; _hover.Measure(Size.Infinity);
@@ -383,7 +407,7 @@ public sealed partial class MainWindow
         if (!idle && WindowState != WindowState.Minimized && Fx.IsShown(_bar))
         {
             double t = P.Time, d = P.Duration;
-            _seek.Position = t; _seek.Duration = d; _seek.Cached = List.Current?.IsUrl == true ? P.CacheTime : 0; _seek.Playing = !P.Paused; _seek.InvalidateVisual();
+            _seek.Position = t; _seek.Duration = d; _seek.Cached = List.Current?.IsLocal == false ? P.CacheTime : 0; _seek.Playing = !P.Paused; _seek.InvalidateVisual();
             _time.Text = Ui.Time(t); _dur.Text = S.ShowRemaining ? "-" + Ui.Time(d - t) : Ui.Time(d);
         }
         bool busy = idle || P.Paused || Fx.IsShown(_side) || Fx.IsShown(_sheet) || _bar.IsPointerOver || _top.IsPointerOver || new[] { _ccBtn, _audBtn, _spdBtn }.Any(b => b.Flyout?.IsOpen == true);
@@ -402,7 +426,7 @@ public sealed partial class MainWindow
         SetIcon(_volBtn, S.Mute || S.Volume < 1 ? Icons.Mute : S.Volume < 50 ? Icons.VolLow : Icons.Vol);
         _loopBtn.Classes.Set("on", S.Loop != "off"); _shufBtn.Classes.Set("on", S.Shuffle); _ccBtn.Classes.Set("on", S.SubsOn && P.Tracks().Any(t => t.Type == "sub" && t.Selected));
         ToolTip.SetTip(_loopBtn, S.Loop switch { "all" => "Looping playlist", "one" => "Looping this file", _ => "Loop" });
-        _spdBtn.Content = S.Speed.ToString("0.##") + "x"; _busy.IsVisible = P.Buffering || _loadingFile && List.Current?.IsUrl == true;
+        _spdBtn.Content = S.Speed.ToString("0.##") + "x"; _busy.IsVisible = P.Buffering || _loadingFile && List.Current?.IsLocal == false;
     }
 
     readonly Dictionary<Button, string> _icons = new();

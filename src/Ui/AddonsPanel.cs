@@ -111,7 +111,7 @@ public sealed class AddonsPanel : UserControl
 #if TESTHOOK
                 if (s.Url != null) _first = (s, type, id, title);
 #endif
-                bool dead = s.Url == null && s.External == null; var t = new TextBlock { Text = s.Title + (dead ? "\nTorrent stream, not supported" : s.Url == null ? "\nOpens in your browser" : ""), TextWrapping = TextWrapping.Wrap, MaxLines = 6 };
+                bool dead = s.Url == null && s.External == null; var t = new TextBlock { Text = s.Title + (dead ? "\nTorrent result, not played from addons" : s.Url == null ? "\nOpens in your browser" : ""), TextWrapping = TextWrapping.Wrap, MaxLines = 6 };
                 var b = new Button { Content = t, IsEnabled = !dead }.Cls("row"); b.Click += (_, _) => { if (s.Url != null) Play(s, type, id, title); else try { Process.Start(new ProcessStartInfo(s.External!) { UseShellExecute = true }); } catch { } }; box.Children.Add(b);
             }
             st.Text = left > 0 ? "Asking your addons" : found == 0 ? "No streams found for this one." : ""; st.IsVisible = st.Text != "";
