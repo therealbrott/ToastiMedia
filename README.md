@@ -4,10 +4,11 @@ A fast, themeable video player for Windows that plays almost anything.
 
 ## Install
 
-1. Download `ToastiMedia-win-x64.zip` from Releases and extract it, for example into Documents.
-2. Open `ToastiMedia.exe`. There is nothing else to install.
+Download the newest `ToastiMedia-Setup` file from [Releases](https://github.com/therealbrott/ToastiMedia/releases/latest) and run it. It installs for your account only, so it needs no admin rights. Works on 64-bit Windows 10 and 11.
 
-Windows may warn that the publisher is unknown, because the app isn't signed. Works on 64-bit Windows 10 and 11.
+Windows may warn about an unknown publisher because the app isn't signed. If you are happy to go ahead, choose **More info**, then **Run anyway**.
+
+**No installer?** Extract `ToastiMedia-win-x64.zip` from the same page, for example into Documents, and open `ToastiMedia.exe`. If you had the zip and move to Setup, your settings come along. Delete the old folder afterwards.
 
 To make it your default player, use Settings, App and data, Open videos with ToastiMedia.
 
@@ -52,7 +53,7 @@ Settings, history and captions stay in `%APPDATA%\ToastiMedia`. To keep them bes
 
 ## Build it yourself
 
-Install the .NET 10 SDK and 7-Zip, then run `powershell -ExecutionPolicy Bypass -File build.ps1`. Keep the project in a short path.
+Install the .NET 10 SDK, 7-Zip and [NSIS](https://nsis.sourceforge.io), then run `powershell -ExecutionPolicy Bypass -File build.ps1`. Keep the project in a short path. Pushing a tag such as `v1.2.1` builds and publishes a release on GitHub.
 
 ## Contributors
 

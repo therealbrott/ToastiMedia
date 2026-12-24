@@ -4,13 +4,14 @@ Design for version 1.1.0. Code: `src/Services/Updater.cs`, `src/Services/MediaKe
 
 ## Goal
 
-ToastiMedia is a folder people unzip, with no installer. About ten people use it, some on slow PCs with slow internet. Updates should arrive by themselves, download little, never interrupt a video, and never leave a broken app.
+ToastiMedia is a folder, put in place by the Setup file or unzipped by hand. Both update the same way. About ten people use it, some on slow PCs with slow internet. Updates should arrive by themselves, download little, never interrupt a video, and never leave a broken app.
 
 ## A release
 
-A GitHub release tagged `vX.Y.Z` has two files, both made by `build.ps1`:
+A GitHub release tagged `vX.Y.Z` has three files, all made by `build.ps1`:
 
-- `ToastiMedia-win-x64.zip`: the whole app, for new users.
+- `ToastiMedia-Setup-X.Y.Z.exe`: for new users. Installs into `%LOCALAPPDATA%\Programs\ToastiMedia` for one user. The updater never uses it.
+- `ToastiMedia-win-x64.zip`: the whole app, for people who want no installer, and what the updater reads from.
 - `files.json`: every file in the zip with its size and SHA-256.
 
 A release is uploaded as a draft and published only when both files are there, so the app never sees half a release.

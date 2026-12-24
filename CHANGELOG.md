@@ -1,3 +1,12 @@
+## 1.2.1
+
+**New**
+- A Setup file: run it once and ToastiMedia is in your Start menu, with no admin rights needed
+- It shows up in Windows' list of installed apps, and uninstalls cleanly
+
+**Fixed**
+- The About page now shows the right contributor shares
+
 ## 1.2.0
 
 **New**

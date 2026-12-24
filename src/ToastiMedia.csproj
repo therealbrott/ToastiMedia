@@ -11,7 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>ToastiMedia</AssemblyName>
     <RootNamespace>ToastiMedia</RootNamespace>
-    <Version Condition="'$(TestVersion)' == ''">1.2.0</Version>
+    <Version Condition="'$(TestVersion)' == ''">1.2.1</Version>
     <Version Condition="'$(TestVersion)' != ''">$(TestVersion)</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

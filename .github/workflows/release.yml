@@ -1,0 +1,72 @@
+# Pushing a tag such as v1.2.1 builds the app on GitHub and publishes it. Installed copies then update themselves.
+# Building runs other people's packages, so that job cannot write to the repo. Only the short publish job can.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Build the app
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # to fetch the code
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.405
+      - name: Get NSIS if this machine doesn't have it
+        shell: powershell
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - name: Check that the tag is the app's version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: grep -qF ">${TAG#v}</Version>" src/ToastiMedia.csproj && grep -qxF "## ${TAG#v}" <(tr -d '\r' < CHANGELOG.md)
+      - name: Build
+        shell: powershell
+        run: ./build.ps1
+      - name: Take the notes for this version from the changelog
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          { printf '**New here?** Download **ToastiMedia-Setup-%s.exe** and run it. It needs no admin rights.\n\nWindows may warn about an unknown publisher, because the app is not signed. If you are happy to go ahead, choose **More info**, then **Run anyway**.\n\n**Already have it?** It updates itself. Prefer no installer? Extract the zip instead.\n\n' "${TAG#v}"
+            tr -d '\r' < CHANGELOG.md | awk -v v="## ${TAG#v}" '$0==v{on=1;next} /^## /{on=0} on'; } > dist/notes.md
+          cat dist/notes.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/ToastiMedia-Setup-*.exe
+            dist/ToastiMedia-win-x64.zip
+            dist/files.json
+            dist/notes.md
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: app
+          path: out
+      # The release stays a hidden draft until every file is there, so the updater never sees half of one.
+      - run: |
+          mv out/notes.md notes.md
+          gh release create "$TAG" out/* --repo "$REPO" --verify-tag --title "ToastiMedia ${TAG#v}" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}

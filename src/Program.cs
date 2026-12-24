@@ -16,6 +16,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--forget"]) { Installed.Forget(); return 0; }
         StartHidden = args.Contains("--tray");
         Args = args.Where(a => !a.StartsWith("--")).ToArray();
         // Windows can't load DLLs from very long paths, which would otherwise look like the app silently failing to open.
@@ -30,6 +31,7 @@ static class Program
     {
         using var one = new Mutex(true, PipeName, out bool first);
         if (!first && S.SingleInstance && Forward(Args)) return 0;
+        Installed.NoteVersion();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { try { File.AppendAllText(Path.Combine(Settings.Dir, "crash.log"), $"{DateTime.Now:u} {e.ExceptionObject}\n"); } catch { } };
         return Build().StartWithClassicDesktopLifetime(args);
     }

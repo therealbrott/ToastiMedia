@@ -1,5 +1,5 @@
-# Builds ToastiMedia into dist\ToastiMedia and dist\ToastiMedia-win-x64.zip.
-# Needs the .NET 10 SDK and 7-Zip. The video engine and speech model are downloaded once and checked against known hashes.
+# Builds ToastiMedia into dist\ToastiMedia, then its zip and its Setup file.
+# Needs the .NET 10 SDK, 7-Zip and NSIS. The video engine and speech model are downloaded once and checked against known hashes.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $native = Join-Path $root 'native'
@@ -33,4 +33,11 @@ $files = Get-ChildItem $out -Recurse -File | ForEach-Object { [ordered]@{ path =
 $zip = "$root\dist\ToastiMedia-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 & $7z a $zip $out -mx=5 -bso0 -bsp0
-Write-Host "Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB). Release tag: v$((Get-Item "$out\ToastiMedia.dll").VersionInfo.ProductVersion.Split('+')[0])"
+$version = (Get-Item "$out\ToastiMedia.dll").VersionInfo.ProductVersion.Split('+')[0]
+Remove-Item "$root\dist\ToastiMedia-Setup-*.exe"
+$setup = "$root\dist\ToastiMedia-Setup-$version.exe"
+$nsis = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", 'makensis') + @(Get-ChildItem "$env:LOCALAPPDATA\electron-builder\Cache" -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue | ForEach-Object FullName) | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+if (-not $nsis) { throw 'NSIS is missing. Get it free from https://nsis.sourceforge.io' }
+& $nsis /V2 /WX "/DVERSION=$version" "/DSOURCE=$out" "/DOUTPUT=$setup" "/DROOT=$root" "$root\installer.nsi"
+if ($LASTEXITCODE) { throw 'The Setup file could not be made' }
+Write-Host "Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB) and $(Split-Path $setup -Leaf) ($([math]::Round((Get-Item $setup).Length / 1MB)) MB). Release tag: v$version"
