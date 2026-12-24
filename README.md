@@ -58,8 +58,8 @@ Install the .NET 10 SDK and 7-Zip, then run `powershell -ExecutionPolicy Bypass 
 
 | Who | What | Share |
 |---|---|---|
-| [@therealbrott](https://github.com/therealbrott) | Creator: the idea, features, design decisions, testing and publishing | 60% |
-| Claude | Code, written to their direction | 40% |
+| [@therealbrott](https://github.com/therealbrott) | Creator: the idea, features, design decisions, testing and publishing | 40% |
+| Claude | Code, written to their direction | 60% |
 
 Shares are a rough estimate of the whole project, not a count of lines.
 
