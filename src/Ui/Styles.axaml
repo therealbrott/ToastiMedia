@@ -37,6 +37,13 @@
   <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource TAccent}" /><Setter Property="Foreground" Value="{DynamicResource TOnAccent}" /></Style>
   <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SystemAccentColorLight1}" /><Setter Property="Foreground" Value="{DynamicResource TOnAccent}" /></Style>
   <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SystemAccentColorDark1}" /><Setter Property="Foreground" Value="{DynamicResource TOnAccent}" /></Style>
+  <Style Selector="Button.bread"><Setter Property="FontSize" Value="14" /><Setter Property="Padding" Value="16,7" /><Setter Property="CornerRadius" Value="8" /></Style>
+  <Style Selector="Button.bread /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#4A2810" /><Setter Property="Foreground" Value="#FFF4DE" /></Style>
+  <Style Selector="Button.bread:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#633818" /><Setter Property="Foreground" Value="#FFF4DE" /></Style>
+  <Style Selector="Button.bread:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#381D0A" /><Setter Property="Foreground" Value="#FFF4DE" /></Style>
+  <Style Selector="Button.bread.quiet /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#334A2810" /><Setter Property="Foreground" Value="#2A170B" /></Style>
+  <Style Selector="Button.bread.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#554A2810" /><Setter Property="Foreground" Value="#2A170B" /></Style>
+  <Style Selector="Button.bread.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#774A2810" /><Setter Property="Foreground" Value="#2A170B" /></Style>
   <Style Selector="Button.icon"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="40" /><Setter Property="Height" Value="40" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
   <Style Selector="Button.icon.wide"><Setter Property="Width" Value="NaN" /><Setter Property="MinWidth" Value="44" /><Setter Property="Padding" Value="8,0" /></Style>
   <Style Selector="Button.icon.on"><Setter Property="Foreground" Value="{DynamicResource TAccent}" /></Style>

@@ -454,7 +454,7 @@ public sealed partial class MainWindow
         bool busy = idle || P.Paused || Fx.IsShown(_side) || Fx.IsShown(_sheet) || _bar.IsPointerOver || _top.IsPointerOver || new[] { _ccBtn, _audBtn, _spdBtn }.Any(b => b.Flyout?.IsOpen == true);
         if (!busy && Environment.TickCount64 - _lastMove > S.HideDelay * 1000) Controls(false); else if (busy) Controls(true);
         if (!idle && !P.Paused && (DateTime.UtcNow - _lastNote).TotalSeconds > 15) { _lastNote = DateTime.UtcNow; if (S.RememberHistory && List.Current is { Private: false } c && P.Duration > 0 && !_loadingFile) History.Note(c.Path, c.Title, P.Time, P.Duration); }
-        PushRemote(); PushShell(); CheckSleep();
+        PushRemote(); PushShell(); CheckSleep(); CheckPop();
     }
 
     void Refresh()

@@ -12,7 +12,7 @@ Windows may warn about an unknown publisher because the app isn't signed. If you
 
 To make it your default player, use Settings, App and data, Open videos with ToastiMedia.
 
-**Slower PC?** ToastiMedia picks light settings by itself on PCs with 4 or fewer processor threads or under about 6 GB of memory. You can switch them on yourself in Settings, Playback, Light mode.
+**Slower PC?** ToastiMedia starts in Light mode, which is easiest on the PC. On a faster one, switch it off in Settings for animations, preview pictures and a sharper picture.
 
 ## What it does
 
@@ -23,7 +23,7 @@ To make it your default player, use Settings, App and data, Open videos with Toa
 - **Picture and sound:** picture controls, crop, rotate, zoom, 10-band equalizer, loudness levelling, speed from 0.1x to 8x.
 - **Phone remote:** scan a code and control playback from a phone browser on the same Wi-Fi. Off until you turn it on.
 - **Stremio addons:** add an addon by link to browse catalogs, find subtitles and play direct streams. Torrent results from addons are not played.
-- **Updates itself:** checks GitHub when it starts and downloads only what changed. You can switch it to only tell you, or off. How it works: [docs/UPDATES.md](docs/UPDATES.md).
+- **Updates itself:** checks GitHub when it starts and downloads only what changed. You can switch automatic updates off, or turn on a slice of bread that pops up with 5 seconds to cancel. How it works: [docs/UPDATES.md](docs/UPDATES.md).
 - **Mini browser:** YouTube, OSN+ or any site, with optional uBlock Origin Lite, SponsorBlock and Dark Reader. It uses the Edge engine already in Windows and no memory until you open it.
 - **Remembers:** your queue, last video and history, each with its own off switch.
 - **Your own controls:** change every shortcut, add hotkeys that work inside games and other apps, and pick what each mouse button and the wheel do.

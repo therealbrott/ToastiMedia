@@ -39,6 +39,9 @@ public static class Updater
 
     public static Version Current { get { var v = typeof(Updater).Assembly.GetName().Version!; return new(v.Major, v.Minor, v.Build); } }
 
+#if TESTHOOK
+    public static void Fake(State s, string v, string detail = "", int pct = 0) { Latest = Version.Parse(v); Set(s, detail, pct); }
+#endif
     static void Set(State s, string detail = "", int percent = 0) { (Now, Detail, Percent) = (s, detail, percent); Changed?.Invoke(); }
 
     static HttpClient Client()
@@ -193,7 +196,8 @@ public static class Updater
         if (!mine) return false;
         try
         {
-            if (Others()) return false;
+            // A copy that has just closed can stay listed for a moment.
+            for (int t = 0; Others(); t++) { if (t == 20) return false; Thread.Sleep(150); }
             if (File.Exists(Journal))
             {
                 // This process may already hold a mix of old and new files, so continue in a clean one.
@@ -214,7 +218,7 @@ public static class Updater
     static bool Others()
     {
         foreach (var p in Process.GetProcessesByName("ToastiMedia")) using (p)
-            if (p.Id != Environment.ProcessId) try { if (string.Equals(p.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return true; } catch { }
+            if (p.Id != Environment.ProcessId) try { if (!p.HasExited && string.Equals(p.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return true; } catch { }
         return false;
     }
 

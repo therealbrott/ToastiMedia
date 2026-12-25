@@ -37,7 +37,7 @@ When everything is there and checked, `update\ready.json` records the version an
 
 ## Installing
 
-Installing happens at the start of the next run, before the window or the video engine load. It never happens while quitting, because Windows gives apps only seconds when it shuts down. "Restart now" starts a new copy that waits for the old one to close.
+Installing happens at the start of the next run, before the window or the video engine load. It never happens while quitting, because Windows gives apps only seconds when it shuts down. "Restart now" and the pop-up start a new copy that waits for the old one to close.
 
 1. Wait for a lock that belongs to this app folder. If another ToastiMedia from the same folder is running, leave the update for later.
 2. Check every staged file's hash again.
@@ -51,7 +51,19 @@ Settings, history, the `portable` marker and `data` are never touched.
 
 ## Settings
 
-Updates: install by itself (default), only tell me, or off.
+- Look for new versions (on). Off never checks by itself.
+- Automatic updates (on). Off only tells the user, who then chooses.
+- Update notifications (off, but switched on when the user turns automatic updates off). Off keeps updates quiet: they install the next time the app opens.
+
+## Pop-up
+
+`src/Ui/BreadPop.cs`, a small window that never takes the keyboard. It exists only while it is showing.
+
+- **Automatic updates on:** when an update is downloaded, it counts down 5 seconds and restarts the app. Cancel leaves the update for the next start, and offers Settings. It stays while the mouse is on it, and the count starts over when the mouse leaves.
+- **Automatic updates off:** it offers "Update now" and "Not now". "Not now" is remembered for that version.
+- It waits until nothing has played for 8 seconds, and there are no downloads, captions, open browser, or queue that would be lost. It also waits while Windows reports a full-screen app. Starting playback during the count stops it.
+- The app comes back as it was: in the tray, minimised, or behind other windows.
+- It restarts only once for each version, so an update that can't go in never causes a loop.
 
 ## Trust
 

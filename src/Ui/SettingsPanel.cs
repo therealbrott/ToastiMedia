@@ -16,23 +16,23 @@ public sealed class SettingsPanel : UserControl
     readonly MainWindow _w; Settings S => _w.S;
     readonly StackPanel _nav = new() { Spacing = 2 }, _page = new() { Spacing = 4, Margin = new(26, 20, 26, 30) };
     readonly ScrollViewer _scroll; readonly TextBox _find = new() { PlaceholderText = "Search settings" };
-    readonly (string Name, Action Build)[] _sections; string _cur = "Look"; bool _busy;
+    readonly (string Name, Action Build)[] _sections; string _cur = "Basics"; bool _busy, _adv;
     Act? _capture; Button? _captureBtn;
 
     public SettingsPanel(MainWindow w)
     {
         _w = w;
-        _sections = [("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Browser", Browser), ("Window and tray", Shell), ("Updates", Updates), ("Experimental", Experimental), ("App and data", Data)];
+        _sections = [("Basics", Basics), ("Look", Look), ("Playback", Playback), ("Video", Video), ("Audio", Audio), ("Subtitles", Subs), ("Mouse", Mouse), ("Shortcuts", Shortcuts), ("Phone remote", Phone), ("Downloads", Downloads), ("Browser", Browser), ("Window and tray", Shell), ("Updates", Updates), ("Experimental", Experimental), ("App and data", Data)];
         _scroll = new ScrollViewer { Content = _page };
         _find.TextChanged += (_, _) => Build();
-        var side = new Border { Width = 200, Padding = new(12, 16), Child = Ui.Stack(12, _find, _nav) }.Res(Border.BackgroundProperty, "TSurface");
+        var side = new Border { Width = 200, Padding = new(12, 16), Child = new Grid { RowDefinitions = new("Auto,*"), RowSpacing = 12, Children = { _find, new ScrollViewer { Content = _nav }.At(row: 1) } } }.Res(Border.BackgroundProperty, "TSurface");
         var close = Ui.Icon(Icons.Close, "Close settings", w.CloseSheet, 14); close.HorizontalAlignment = HorizontalAlignment.Right; close.VerticalAlignment = VerticalAlignment.Top; close.Margin = new(8);
         Content = new Grid { ColumnDefinitions = new("Auto,*"), Children = { side, _scroll.At(1), close.At(1) } };
         SizeChanged += (_, _) => side.Width = Bounds.Width < 640 ? 140 : 200;
         Build();
     }
 
-    public void Go(string s) { _find.Text = ""; _cur = s; Build(); }
+    public void Go(string s) { _find.Text = ""; _cur = s; _adv |= s != "Basics"; Build(); }
     public string Current => _cur;
     public void Search(string t) => _find.Text = t;
     public void RemoteChanged() { if (_cur == "Phone remote" && string.IsNullOrEmpty(_find.Text)) Build(false); }
@@ -42,12 +42,17 @@ public sealed class SettingsPanel : UserControl
         if (_busy) return; _busy = true; _capture = null;
         var q = _find.Text?.Trim() ?? "";
         _nav.Children.Clear();
-        foreach (var (n, _) in _sections) _nav.Children.Add(Ui.Row(n, q == "" && n == _cur, () => { _busy = true; _find.Text = ""; _busy = false; _cur = n; Build(); _scroll.Offset = default; }));
+        foreach (var (n, _) in _sections)
+        {
+            if (n != "Basics" && !_adv) break; _nav.Children.Add(Ui.Row(n, q == "" && n == _cur, () => { _busy = true; _find.Text = ""; _busy = false; _cur = n; Build(); _scroll.Offset = default; }));
+            if (n == "Basics") { var more = Ui.Row(_adv ? "Advanced  \u2212" : "Advanced  +", false, Advanced); more.Margin = new(0, 0, 0, 6); Avalonia.Automation.AutomationProperties.SetName(more, _adv ? "Hide advanced settings" : "Show advanced settings"); _nav.Children.Add(more); }
+        }
+        if (_nav.Children.FirstOrDefault(x => x.Classes.Contains("on")) is { } here) Dispatcher.UIThread.Post(() => here.BringIntoView(), DispatcherPriority.Background);
         _page.Children.Clear();
         if (q == "") { Title(_cur); _sections.First(x => x.Name == _cur).Build(); }
         else
         {
-            foreach (var (n, b) in _sections)
+            foreach (var (n, b) in _sections.Skip(1))
             {
                 int at = _page.Children.Count; b();
                 for (int i = _page.Children.Count - 1; i >= at; i--) if (_page.Children[i].Tag is not string t || !t.Contains(q, StringComparison.OrdinalIgnoreCase)) _page.Children.RemoveAt(i);
@@ -126,7 +131,30 @@ public sealed class SettingsPanel : UserControl
     static (string, string)[] O(params string[] a) => a.Chunk(2).Select(x => (x[0], x[1])).ToArray();
     static (string, string)[] Fonts(bool blank) => (blank ? new[] { ("", "Default") } : []).Concat(FontManager.Current.SystemFonts.Select(f => f.Name).Where(n => !n.StartsWith('@')).Distinct().Order().Select(n => (n, n))).ToArray();
 
+    void Advanced() { _adv = !_adv; _cur = _adv ? "Look" : "Basics"; _find.Text = ""; Build(); _scroll.Offset = default; }
+
     // Sections
+
+    /// <summary>The few settings most people want. Every one of them is also in its own section under Advanced.</summary>
+    void Basics()
+    {
+        var names = Themes.All.Select(t => (t.Name, t.Name)).ToArray();
+        Choice("Theme", null, names, () => S.Theme, v => { S.Theme = v; S.MatchWindows = false; S.CustomAccent = S.CustomBg = S.CustomSurface = S.CustomText = null; }, true); Sizes(); LightMode();
+        Toggle("Resume where I left off", null, () => S.Resume, v => S.Resume = v); Toggle("Play the next file automatically", null, () => S.AutoNext, v => S.AutoNext = v);
+        Toggle("Show subtitles", null, () => S.SubsOn, v => S.SubsOn = v); Range("Subtitle size", null, 12, 120, 1, () => S.SubSize, v => S.SubSize = v);
+        UpdateToggles();
+        Buttons("Everything else", "Colours, picture, sound, shortcuts, phone remote, downloads, browser and more.", Ui.Btn("Advanced", Advanced));
+    }
+
+    void Sizes() => Choice("Interface size", null, [(.85, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger"), (1.5, "Largest")], () => S.UiScale, v => S.UiScale = v, true);
+    void LightMode() => Toggle("Light mode", "Easiest on the PC. Off adds animations, preview pictures and a sharper picture.", () => S.Light, v => { if (v) S.MakeLight(); else S.MakeNormal(); }, true, () => Build());
+
+    void UpdateToggles()
+    {
+        // Someone who turns automatic updates off still wants to hear about them, so the bread comes on with it.
+        Toggle("Automatic updates", "Downloads and installs new versions by itself. Off means it only tells you.", () => S.Updates == "auto", v => { S.Updates = v ? "auto" : "ask"; if (!v) S.UpdatePopup = true; }, false, () => Build());
+        if (S.Updates != "off") Toggle("Update notifications", "A slice of bread pops up in the corner, with 5 seconds to cancel. Off means updates go in quietly the next time you open the app.", () => S.UpdatePopup, v => S.UpdatePopup = v);
+    }
 
     void Look()
     {
@@ -157,7 +185,7 @@ public sealed class SettingsPanel : UserControl
         Choice("Volume slider", "The slice toasts as you turn it up, and burns at the top.", [(true, "Slice of bread"), (false, "Plain")], () => S.VolumeBread ?? S.SeekStyle == "bread", v => S.VolumeBread = v, true);
         Toggle("Toaster heat", "The seek and volume bars glow hotter as they fill. Off uses the plain accent colour.", () => S.Heat, v => S.Heat = v, true);
         Range("Corner roundness", null, 0, 24, 1, () => S.Radius, v => S.Radius = v, "0", true); Range("Panel opacity", null, .5, 1, .02, () => S.PanelOpacity, v => S.PanelOpacity = v, "0%", true);
-        Choice("Interface size", null, [(.85, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger"), (1.5, "Largest")], () => S.UiScale, v => S.UiScale = v, true);
+        Sizes();
         Choice("Interface font", null, Fonts(true), () => S.Font, v => S.Font = v, true);
         Head("Motion");
         Toggle("Animations", "Turn off for the lightest interface.", () => S.Animations, v => S.Animations = v, true); Range("Animation speed", null, .5, 2, .1, () => S.AnimSpeed, v => S.AnimSpeed = v, "0.0x", true);
@@ -170,7 +198,7 @@ public sealed class SettingsPanel : UserControl
 
     void Playback()
     {
-        Buttons("Light mode for slower PCs", "Switches to the fastest video quality and turns off animations, previews and effects.", Ui.Btn("Turn on", () => { S.MakeLight(); _w.Save(true); _w.Toast("Light mode is on"); Build(); }, true));
+        LightMode();
         Toggle("Resume where I left off", null, () => S.Resume, v => S.Resume = v); Toggle("Play the next file automatically", null, () => S.AutoNext, v => S.AutoNext = v);
         Choice("Loop", null, O("off", "Off", "all", "Whole playlist", "one", "Current file"), () => S.Loop, v => S.Loop = v); Toggle("Shuffle", null, () => S.Shuffle, v => S.Shuffle = v);
         Toggle("Load the rest of the folder", "Opening one file also adds its neighbours to the playlist.", () => S.LoadSiblings, v => S.LoadSiblings = v);
@@ -362,8 +390,9 @@ public sealed class SettingsPanel : UserControl
     Border? _updNotes; TextBlock? _updText; Button? _updGo;
     void Updates()
     {
-        Choice("New versions", "Only the parts that changed are downloaded.", O("auto", "Install by itself", "ask", "Only tell me", "off", "Never check"), () => S.Updates, v => S.Updates = v);
-        Note("ToastiMedia asks GitHub when it starts and twice a day. It sends nothing about you, though GitHub sees your internet address. Updates go in the next time you open the app, never while you watch.");
+        Toggle("Look for new versions", "Off means ToastiMedia never checks unless you press the button below.", () => S.Updates != "off", v => S.Updates = v ? "auto" : "off", false, () => Build());
+        if (S.Updates != "off") UpdateToggles();
+        Note("ToastiMedia asks GitHub when it starts and twice a day. It sends nothing about you, though GitHub sees your internet address. Updates never go in while something is playing or downloading.");
         _updText = Ui.Text("", "hint"); _updGo = Ui.Btn("", () => { if (Updater.Now is Updater.State.Ready or Updater.State.Available) _w.UpdateNow(); else _ = Updater.Check(S.Updates == "auto", true); }, true);
         _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), MinHeight = 46, Tag = "Check for updates version", Children = { Ui.Stack(1, new TextBlock { Text = "ToastiMedia " + Updater.Current.ToString(3) }, _updText), _updGo.At(1) } });
         _updNotes = new Border { IsVisible = false, Padding = new(14, 6, 14, 12), CornerRadius = new(8) }.Res(Border.BackgroundProperty, "TBg"); _page.Children.Add(_updNotes);
@@ -452,7 +481,7 @@ public sealed class SettingsPanel : UserControl
     /// <summary>Things a settings file from someone else must not decide, and that say something about this PC.</summary>
     internal static void Keep(Settings from, Settings to)
     {
-        foreach (var k in new[] { "RemoteToken", "Addons", "Remote", "RemotePort", "RemoteName", "Updates", "WebExtensions", "WebOwnExtensions", "WebExtensionIds", "TorrentFolder", "ShotFolder", "AudioDevice", "BreadAsked", "BeforeBread" })
+        foreach (var k in new[] { "RemoteToken", "Addons", "Remote", "RemotePort", "RemoteName", "Updates", "UpdatePopup", "UpdateTold", "WebExtensions", "WebOwnExtensions", "WebExtensionIds", "TorrentFolder", "ShotFolder", "AudioDevice", "BreadAsked", "BeforeBread" })
         { var p = typeof(Settings).GetProperty(k)!; p.SetValue(to, p.GetValue(from)); }
     }
 

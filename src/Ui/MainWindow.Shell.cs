@@ -27,6 +27,7 @@ public sealed partial class MainWindow
             if (S.WinMax) WindowState = WindowState.Maximized;
         }
         if (WindowStartupLocation != WindowStartupLocation.Manual) WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if (Program.StartMin) WindowState = WindowState.Minimized; if (Program.StartQuiet) ShowActivated = false;
         if (Program.StartHidden) { _shownAs = WindowState; ShowInTaskbar = false; WindowState = WindowState.Minimized; }
         PositionChanged += (_, _) => NotePlace();
         if (Application.Current!.PlatformSettings is { } ps) { ps.ColorValuesChanged += (_, _) => Dispatcher.UIThread.Post(MatchWindows); MatchWindows(); }
@@ -38,7 +39,7 @@ public sealed partial class MainWindow
     void FirstOpen()
     {
         _opened = true; if (Program.StartHidden) HideToTray();
-        StartMedia(); try { if (TryGetPlatformHandle() is { } h) { _hot = new Hotkeys(this, h.Handle, Global); Rekey(); if (_hot.Taken.Count > 0) Toast("Another app is using one of your hotkeys. See Settings, Shortcuts"); } } catch { }
+        StartMedia(); try { if (TryGetPlatformHandle() is { } h) { _hot = new Hotkeys(this, h.Handle, Global); Rekey(); if (_hot.Taken.Count > 0) Toast("Another app is using one of your hotkeys. See Settings, Advanced, Shortcuts"); } } catch { }
         OfferBread();
         LoadSession();
         UpdateTray(); FrameColour();
@@ -50,7 +51,7 @@ public sealed partial class MainWindow
             else if (S.LastVersion != "") { if (wait || !S.ShowNews) Toast($"Updated to {now}"); else Do("news"); }
             if (!wait) { S.LastVersion = now; S.Save(); }
         }
-        Updater.Changed += () => Dispatcher.UIThread.Post(UpdateChanged); if (Updater.FailedBefore) Toast("The last update couldn't be installed. See Settings, Updates");
+        Updater.Changed += () => Dispatcher.UIThread.Post(UpdateChanged); if (Updater.FailedBefore) Toast("The last update couldn't be installed. See Settings, Advanced, Updates");
         DispatcherTimer.RunOnce(AutoCheck, TimeSpan.FromSeconds(5)); DispatcherTimer.Run(() => { AutoCheck(); return true; }, TimeSpan.FromHours(12));
     }
 
@@ -58,7 +59,7 @@ public sealed partial class MainWindow
     {
         S.WinMax = WindowState == WindowState.Maximized || _hidden && _shownAs == WindowState.Maximized;
         SaveSession();
-        _keys?.Dispose(); _keys = null; _hot?.Dispose(); _hot = null; _tray?.Dispose(); _tray = null; TidyShots();
+        _keys?.Dispose(); _keys = null; _hot?.Dispose(); _hot = null; _tray?.Dispose(); _tray = null; TidyShots(); _pop?.Close(); _pop = null;
     }
 
     public void MatchWindows()
@@ -103,7 +104,7 @@ public sealed partial class MainWindow
         {
             NativeMenuItem M(string t, Action a) { var i = new NativeMenuItem(t); i.Click += (_, _) => a(); return i; }
             var menu = new NativeMenu { M("Show ToastiMedia", ShowWindow), new NativeMenuItemSeparator(), (_trayPlay = M("Play", () => Do("play"))), M("Next", () => Do("next")), M("Previous", () => Do("previous")), M("Mute or unmute", () => Do("mute")),
-                new NativeMenuItemSeparator(), M("Settings", () => { ShowWindow(); ShowSettings("Window and tray"); }), M("Check for updates", () => { ShowWindow(); ShowSettings("Updates"); _ = Updater.Check(S.Updates == "auto", true); }), M("Quit", Quit) };
+                new NativeMenuItemSeparator(), M("Settings", () => { ShowWindow(); ShowSettings(); }), M("Check for updates", () => { ShowWindow(); ShowSettings("Updates"); _ = Updater.Check(S.Updates == "auto", true); }), M("Quit", Quit) };
             _tray = new TrayIcon { Icon = Icon, ToolTipText = "ToastiMedia", Menu = menu }; _tray.Clicked += (_, _) => { if (_hidden || WindowState == WindowState.Minimized) ShowWindow(); else HideToTray(); };
         }
         if (_tray != null) _tray.IsVisible = on;
@@ -193,7 +194,7 @@ public sealed partial class MainWindow
         if (S.BreadAsked) return;
         if (S.BeforeBread == null) { S.BeforeBread = S.SeekStyle == "bread" ? "line" : S.SeekStyle; S.SeekStyle = "bread"; Save(true); }
         var bar = new SeekBar { Style2 = "bread", Heat = S.Heat, Duration = 100, Position = 64, Height = 40, IsHitTestVisible = false };
-        var t = Ui.Text("The volume is a slice that toasts as it gets louder. This is optional: turn it off now, or keep it and change it any time in Settings > Look.", "muted"); t.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        var t = Ui.Text("The volume is a slice that toasts as it gets louder. This is optional: turn it off now, or keep it and change it any time in Settings > Advanced > Look.", "muted"); t.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         var no = Ui.Btn("Turn it off", () => EndBread(false)); var yes = Ui.Btn("Keep the bread", () => EndBread(true), true); var row = Ui.Line(8, no, yes); row.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
         _bread = new Border { Child = Ui.Stack(12, Ui.Text("Your player is now bread", "h2"), bar, t, row), Padding = new(20), Width = 380, Margin = new(20, 60, 20, 136), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
             BoxShadow = Avalonia.Media.BoxShadows.Parse("0 8 30 0 #70000000") }.Res(Border.BackgroundProperty, "TSurface").Res(Border.CornerRadiusProperty, "TRadius");
@@ -256,17 +257,59 @@ public sealed partial class MainWindow
     void UpdateChanged()
     {
         _settings?.UpdateChanged(); bool ready = Updater.Now == Updater.State.Ready, there = Updater.Now == Updater.State.Available;
+        if (ready && _wanted) { _wanted = false; UpdateNow(); return; }
+        if (_wanted && _pop != null) { if (Updater.Now == Updater.State.Downloading) _pop.Set($"Baking ToastiMedia {Ver}", $"{Updater.Percent}% done", 0, false, null); else if (Updater.Now is Updater.State.Failed or Updater.State.Idle) { _wanted = false; _pop.Set("That didn't work", Updater.Detail == "" ? "Another update is already running." : Updater.Detail, 12, false, null, ("Close", ClosePop)); } }
         if (_updBtn.IsVisible == (ready || there) && (string?)_updBtn.Content == (ready ? "Restart to update" : "Update available")) return;
-        _updBtn.Content = ready ? "Restart to update" : "Update available"; _updBtn.IsVisible = ready || there;
-        if (ready) Toast($"ToastiMedia {Updater.Latest} is ready. It installs next time you open the app"); else if (there) Toast($"ToastiMedia {Updater.Latest} is out");
+        _updBtn.Content = ready ? "Restart to update" : "Update available"; _updBtn.IsVisible = ready || there; if (S.UpdatePopup) return;
+        if (ready) Toast($"ToastiMedia {Ver} is ready. It installs next time you open the app"); else if (there) Toast($"ToastiMedia {Ver} is out");
     }
 
-    public void UpdateNow()
+    public void UpdateNow() => Restart(List.Current is { IsLocal: true } m && !P.Idle ? [Spot, m.Path] : [Spot]);
+    /// <summary>Tells the next copy to open where this one was.</summary>
+    string Spot => _hidden ? "--tray" : WindowState == WindowState.Minimized ? "--min" : IsActive ? "--front" : "--quiet";
+
+    void Restart(string[] args)
     {
-        if (Updater.Now == Updater.State.Ready) { if (Updater.Reopen(List.Current is { IsLocal: true } m && !P.Idle ? [m.Path] : [])) Quit(); else Toast("Close ToastiMedia and open it again to update"); }
+        if (Updater.Now == Updater.State.Ready) { if (Updater.Reopen(args)) Quit(); else Toast("Close ToastiMedia and open it again to update"); }
         else if (Updater.Now == Updater.State.Available && Updater.Detail == "") _ = Updater.Check(true, true);
         else OpenPage(Updater.Page);
     }
+
+    // The bread that announces an update
+
+    BreadPop? _pop; bool _wanted; string _skipped = ""; long _busyAt = -60000;
+    static string Ver => Updater.Latest?.ToString(3) ?? "";
+    void ClosePop() { _pop?.Shut(); _pop = null; }
+
+    bool Playing => _loadingFile || !P.Idle && !P.Paused || _web is { HasVideo: true, Paused: false };
+
+    /// <summary>True when a restart would lose nothing: no playback, downloads or captions running, and the queue is remembered.</summary>
+    bool CanRestart() => !Playing && !_caps.Running && !Tor.Items.Any(m => m.State == MonoTorrent.Client.TorrentState.Downloading) && _web == null
+        && (P.Idle && List.Items.Count == 0 || S.KeepQueue && S.KeepLast && !List.Items.Any(i => i.Private));
+
+    void CheckPop()
+    {
+        long now = Environment.TickCount64; if (Playing) _busyAt = now;
+        if (_pop is { Counting: true } && !CanRestart()) { ClosePop(); return; }
+        if (_pop != null || _wanted || !S.UpdatePopup || S.Updates == "off" || Updater.Latest == null || _skipped == Ver || Program.Popped == Ver || _quit) return;
+        bool auto = S.Updates == "auto";
+        if (Updater.Now == Updater.State.Ready && auto)
+        {
+            if (now - _busyAt < 8000 || !CanRestart() || BreadPop.ScreenBusy()) return;
+            Bake().Set($"ToastiMedia {Ver} is ready", "seconds until it restarts to update", 5, true, () => { _pop = null; if (CanRestart()) Restart([Spot, "--popped=" + Ver]); },
+                ("Cancel", () => { _skipped = Ver; AfterNo("It'll go in next time you open ToastiMedia."); }));
+        }
+        else if (Updater.Now == Updater.State.Available && (!auto || Updater.Detail != "") && S.UpdateTold != Ver)
+        {
+            if (WindowState == WindowState.FullScreen || BreadPop.ScreenBusy()) return; bool page = Updater.Detail != "";
+            Bake().Set($"ToastiMedia {Ver} is out", page ? "This one needs downloading from its page." : "Fresh from the toaster.", 25, false, () => { _pop = null; _skipped = Ver; },
+                (page ? "Open page" : "Update now", () => { if (page) { _skipped = Ver; ClosePop(); } else { _wanted = true; _pop?.Set($"Baking ToastiMedia {Ver}", "Getting the ingredients", 0, false, null); } UpdateNow(); }),
+                ("Not now", () => { _skipped = S.UpdateTold = Ver; Save(); AfterNo("You can still get it in Settings."); }));
+        }
+    }
+
+    BreadPop Bake() { var p = _pop = new BreadPop(); p.Closed += (_, _) => { if (_pop == p) _pop = null; }; p.Pop(this); return p; }
+    void AfterNo(string what) => _pop?.Set("No problem", what + " You can turn off automatic updates or this bread in Settings.", 12, false, () => _pop = null, ("Open settings", () => { ClosePop(); ShowWindow(); ShowSettings("Basics"); }), ("Close", ClosePop));
 
     public static void OpenPage(string url) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
 }

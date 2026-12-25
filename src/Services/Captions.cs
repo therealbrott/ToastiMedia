@@ -33,7 +33,7 @@ public sealed class Captions : IDisposable
     {
         Stop();
         var model = ModelPath(s.CaptionModel);
-        if (!File.Exists(model)) { Status?.Invoke("The caption model is missing. Download it in Settings, Experimental."); return; }
+        if (!File.Exists(model)) { Status?.Invoke("The caption model is missing. Download it in Settings, Advanced, Experimental."); return; }
         var cts = _cts = new();
         var (lang, tr, gpu, thr) = (s.CaptionLang, s.CaptionTranslate, s.CaptionGpu, s.CaptionThreads);
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{media}|{s.CaptionModel}|{lang}|{tr}")))[..20];

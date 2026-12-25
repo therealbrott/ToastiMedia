@@ -1,3 +1,18 @@
+## 1.2.4
+
+**New**
+- Settings open on a short Basics page. Everything else is one click away under Advanced, and search still finds all of it
+- Light mode has its own switch in Basics
+- Optional: updates can pop up as a slice of bread that toasts for 5 seconds, then restarts ToastiMedia with the new version. Cancel leaves it for later, and it waits while your mouse is on it. It's off until you turn on Update notifications in Basics
+- The bread never interrupts something that's playing or downloading, or a full-screen game
+- Automatic updates can be switched off. ToastiMedia then only tells you a new version is out
+
+**Changed**
+- New installs start in Light mode, so slow PCs run well from the first minute. Your own settings stay as they are
+
+**Fixed**
+- "Restart to update" could reopen the old version, and the update only went in the next time you opened the app
+
 ## 1.2.3
 
 **New**

@@ -24,7 +24,7 @@ public sealed class Settings
     public string EndAction { get; set; } = "nothing";   // nothing | close
 
     // Video
-    public string Quality { get; set; } = "auto";        // potato | balanced | high
+    public string Quality { get; set; } = "potato";      // auto | potato | balanced | high
     public string Hwdec { get; set; } = "auto";          // auto | auto-copy | no
     public string Renderer { get; set; } = "angle";      // angle | wgl | software (restart)
     public string Aspect { get; set; } = "auto";
@@ -88,11 +88,11 @@ public sealed class Settings
     public string BarLayout { get; set; } = "docked";    // docked | floating
     public bool Heat { get; set; } = true;              // seek and volume bars glow like a toaster
     public string SeekStyle { get; set; } = "bread";     // line | thick | wave | bread
-    public bool Animations { get; set; } = true;
+    public bool Animations { get; set; }
     public double AnimSpeed { get; set; } = 1;
     public double HideDelay { get; set; } = 2.5;
     public bool ShowRemaining { get; set; }
-    public bool Thumbnails { get; set; } = true;
+    public bool Thumbnails { get; set; }
     public bool ToastMessages { get; set; } = true;
     public string ToastSide { get; set; } = "bottom";
     public bool ShowSkip { get; set; } = true;
@@ -173,6 +173,9 @@ public sealed class Settings
 
     // Updates
     public string Updates { get; set; } = "auto";        // auto | ask | off
+    public bool UpdatePopup { get; set; }
+    /// <summary>The version the user already said "not now" to.</summary>
+    public string UpdateTold { get; set; } = "";
     public bool ShowNews { get; set; } = true;
     public string LastVersion { get; set; } = "";
 
@@ -193,9 +196,7 @@ public sealed class Settings
         try { if (File.Exists(FilePath)) return Read(File.ReadAllText(FilePath)); }
         catch { try { File.Copy(FilePath, FilePath + ".broken", true); } catch { } }
         FirstRun = true;
-        var s = new Settings();
-        if (IsWeakPc) s.MakeLight();
-        return s;
+        return new Settings();
     }
 
     public static Settings Read(string json)
@@ -208,6 +209,10 @@ public sealed class Settings
 
     public static bool IsWeakPc => Environment.ProcessorCount <= 4 ||
         GC.GetGCMemoryInfo().TotalAvailableMemoryBytes < 6_500_000_000;
+
+    /// <summary>The easy-on-the-PC set, which is also what a new install starts with.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Light => Quality == "potato" && !Animations && !Thumbnails && !Interpolation && Visualizer == "off";
+    public void MakeNormal() { Quality = "auto"; Animations = Thumbnails = true; }
 
     public void MakeLight()
     {

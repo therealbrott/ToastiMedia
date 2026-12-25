@@ -11,13 +11,15 @@ static class Program
     static string PipeName => "ToastiMedia-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Environment.UserName + Settings.Dir)))[..16];
     public static Settings S = null!;
     public static string[] Args = [];
-    public static bool StartHidden;
+    /// <summary>The version the update pop-up last restarted for. It never restarts twice for the same one.</summary>
+    public static string Popped = "";
+    public static bool StartHidden, StartMin, StartQuiet;
 
     [STAThread]
     static int Main(string[] args)
     {
         if (args is ["--forget"]) { Installed.Forget(); return 0; }
-        StartHidden = args.Contains("--tray");
+        StartHidden = args.Contains("--tray"); StartMin = args.Contains("--min"); StartQuiet = args.Contains("--quiet"); Popped = args.LastOrDefault(a => a.StartsWith("--popped="))?[9..] ?? "";
         Args = args.Where(a => !a.StartsWith("--")).ToArray();
         // Windows can't load DLLs from very long paths, which would otherwise look like the app silently failing to open.
         if (AppContext.BaseDirectory.Length > 200) { MessageBoxW(0, "ToastiMedia is in a folder with a very long path, so Windows can't load it. Move the ToastiMedia folder somewhere shorter, such as Documents, and open it again.", "ToastiMedia", 0x30); return 1; }
@@ -78,7 +80,7 @@ public class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         Themes.Apply(Program.S);
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.MainWindow = new MainWindow(Program.S);
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) { d.ShutdownMode = ShutdownMode.OnMainWindowClose; d.MainWindow = new MainWindow(Program.S); }
         base.OnFrameworkInitializationCompleted();
     }
 }

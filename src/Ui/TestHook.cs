@@ -41,6 +41,12 @@ public sealed partial class MainWindow
                     case "cap": o.Add("captured=" + _settings!.CaptureTest(a[1], a[2] == "1", a[3]) + " keys=" + string.Join(",", S.Keys.Select(k => k.Key + ":" + k.Value)) + " hot=" + string.Join(",", S.Hotkeys.Select(k => k.Key + ":" + k.Value))); break;
                     case "wheel": Wheel(null, new PointerWheelEventArgs(this, new Pointer(9, PointerType.Mouse, true), this, default, 0, default, Enum.Parse<KeyModifiers>(a[1]), new Avalonia.Vector(double.Parse(a[3]), double.Parse(a[2])))); break;
                     case "bread": o.Add($"style={S.SeekStyle} asked={S.BreadAsked} before={S.BeforeBread} card={_bread != null}"); break;
+                    case "mouseon": BreadPop.Hover = a[1] == "1"; break;
+                    case "light": o.Add($"light={S.Light} q={S.Quality} anim={S.Animations} thumbs={S.Thumbnails} pop={S.UpdatePopup} upd={S.Updates}"); break;
+                    case "fake": Updater.Fake(Enum.Parse<Updater.State>(a[1]), a[2], a.Length > 3 ? a[3] : "", a.Length > 4 ? int.Parse(a[4]) : 0); break;
+                    case "pop": o.Add(_pop == null ? $"no pop (can={CanRestart()} busy={BreadPop.ScreenBusy()} skipped={_skipped} told={S.UpdateTold})" : _pop.Shown); break;
+                    case "press": { var pb = ((Avalonia.Controls.Panel)_pop!.Content!).Children.OfType<Avalonia.Controls.Panel>().SelectMany(x => x.Children).OfType<Avalonia.Controls.StackPanel>().SelectMany(x => x.Children).OfType<Avalonia.Controls.StackPanel>().SelectMany(x => x.Children).OfType<Avalonia.Controls.Button>().First(x => (string?)x.Content == a[1]); pb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)); break; }
+                    case "popshot": { var bm = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(372, 336)); bm.Render(_pop!); bm.Save(a[1], new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); break; }
                     case "hwnd": o.Add(TryGetPlatformHandle()!.Handle.ToString()); break;
                     case "hots": o.Add("taken=" + string.Join(",", _hot!.Taken)); break;
                     case "keep": if (a.Length == 1) { EndBread(true); break; } goto case "keep2";
