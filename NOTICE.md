@@ -10,6 +10,7 @@ ToastiMedia is free software under the GNU General Public License v3 (see LICENS
 | Whisper base speech model | MIT | https://huggingface.co/ggerganov/whisper.cpp |
 | MonoTorrent, Mono.Nat and ReusableTasks | MIT | https://github.com/alanmcgovern/monotorrent |
 | .NET runtime | MIT | https://github.com/dotnet/runtime |
+| Microsoft Visual C++ runtime (msvcp140, vcruntime140, vcruntime140_1, vcomp140) | Microsoft's own terms, which allow these files to be passed on with an app | https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files |
 
 ToastiMedia is not affiliated with Stremio. It is an independent client for the open Stremio addon protocol and ships with no addons installed.
 

@@ -27,6 +27,20 @@ public sealed class Captions : IDisposable
         return File.Exists(bundled) ? bundled : Path.Combine(Settings.Dir, "models", f);
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint GetModuleHandleW(string name);
+
+    /// <summary>Whisper needs Microsoft's C++ runtime, and Windows doesn't look beside the app for it. Loading our copies first, in this order, means it is always found.</summary>
+    static void LoadRuntime()
+    {
+        foreach (var n in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll" })
+        {
+            var f = Path.Combine(AppContext.BaseDirectory, n);
+            if (GetModuleHandleW(n) == 0 && File.Exists(f)) System.Runtime.InteropServices.NativeLibrary.TryLoad(f, out _);
+        }
+    }
+
+    static bool NoLibrary(Exception? e) => e != null && (e is DllNotFoundException or BadImageFormatException or TypeInitializationException || e.Message.Contains("native", StringComparison.OrdinalIgnoreCase) && e.Message.Contains("librar", StringComparison.OrdinalIgnoreCase) || NoLibrary(e.InnerException));
+
     public bool Running => !_task.IsCompleted;
 
     public void Start(string media, double duration, Func<double> playhead, Settings s, string headers = "")
@@ -43,7 +57,7 @@ public sealed class Captions : IDisposable
             try { await One.WaitAsync(cts.Token); } catch { return; }
             try { await Work(media, duration, playhead, model, lang, tr, gpu, thr, key, headers, cts.Token); }
             catch (OperationCanceledException) { }
-            catch (Exception e) { if (!cts.IsCancellationRequested) Status?.Invoke("Captions stopped: " + e.Message); }
+            catch (Exception e) { if (!cts.IsCancellationRequested) Status?.Invoke(NoLibrary(e) ? "Captions can't start because a file they need is missing. Installing ToastiMedia again fixes it" : "Captions stopped: " + e.Message); }
             finally { One.Release(); }
         });
     }
@@ -58,7 +72,7 @@ public sealed class Captions : IDisposable
         if (File.Exists(srt + ".done")) { if (new FileInfo(srt) is { Exists: true, Length: > 0 }) FileReady?.Invoke(srt); else Status?.Invoke("No speech found"); return; }
 
         RuntimeOptions.RuntimeLibraryOrder = gpu ? [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx] : [RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];
-        Status?.Invoke("Listening for speech");
+        Status?.Invoke("Listening for speech"); LoadRuntime();
         using var fac = WhisperFactory.FromPath(model, new WhisperFactoryOptions { UseGpu = gpu });
         var b = fac.CreateBuilder().WithThreads(threads).WithLanguage(lang);
         if (tr) b = b.WithTranslate();

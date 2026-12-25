@@ -1,3 +1,9 @@
+## 1.2.7
+
+**Fixed**
+- Auto captions could fail on PCs without Microsoft's Visual C++ files. ToastiMedia now brings them along, about 1 MB
+- If captions can't start, the message now says what to do
+
 ## 1.2.6
 
 **Fixed**

@@ -26,6 +26,17 @@ if (Test-Path "$root\src\obj\Release") { Remove-Item "$root\src\obj\Release" -Re
 if ($LASTEXITCODE) { throw 'Build failed' }
 if ([Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$out\ToastiMedia.dll")).Contains('TOASTIMEDIA_API') -or [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$out\ToastiMedia.dll"), 1, (Get-Item "$out\ToastiMedia.dll").Length - 1).Contains('TOASTIMEDIA_API')) { throw 'This is a test build' }
 Copy-Item "$root\LICENSE", "$root\NOTICE.md" $out
+# Auto captions need Microsoft's C++ runtime, which not every PC has. Beside ToastiMedia.exe it works with no install and no admin rights.
+$where = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = if (Test-Path $where) { & $where -latest -products * -property installationPath }
+$redist = if ($vs) { Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.*" -Directory -ErrorAction SilentlyContinue }
+foreach ($name in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll') {
+    $dll = $redist | ForEach-Object { Get-ChildItem $_.FullName -Filter $name } | Sort-Object { [version]$_.VersionInfo.FileVersionRaw } | Select-Object -Last 1
+    if (-not $dll) { $dll = Get-Item "$env:SystemRoot\System32\$name" }
+    $sig = Get-AuthenticodeSignature $dll.FullName
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "$name is not signed by Microsoft" }
+    Copy-Item $dll.FullName $out; Write-Host "Added $name $($dll.VersionInfo.FileVersionRaw)"
+}
 # The updater reads this list to fetch only what changed. Upload it to the release next to the zip.
 $base = (Resolve-Path $out).Path.Length + 1
 $files = Get-ChildItem $out -Recurse -File | ForEach-Object { [ordered]@{ path = $_.FullName.Substring($base).Replace('\', '/'); size = $_.Length; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() } }
