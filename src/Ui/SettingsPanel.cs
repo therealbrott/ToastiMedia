@@ -475,7 +475,8 @@ public sealed class SettingsPanel : UserControl
         }), Ui.Btn("Import", async () => { var f = await _w.Pick("Import settings", false, [".json"]); if (f.Count == 0) return; try { var n = Settings.Read(File.ReadAllText(f[0])); Keep(S, n); Copy(n); _w.Toast("Settings imported"); } catch { _w.Toast("That isn't a ToastiMedia settings file"); } }));
         bool sure = false; Button rb = null!; rb = Ui.Btn("Reset everything", () => { if (!sure) { sure = true; rb.Content = "Click again to reset"; return; } Copy(new Settings { RemoteToken = S.RemoteToken, Addons = S.Addons, WebExtensionIds = S.WebExtensionIds }); _w.Toast("Settings reset"); }); Buttons("Start over", "Your addons stay.", rb);
         Buttons("Data folder", "Settings, history and downloads list.", Ui.Btn("Open", () => MainWindow.OpenPage(Settings.Dir)));
-        Head("About"); Note($"ToastiMedia {typeof(App).Assembly.GetName().Version?.ToString(3)}. Free software under the GPL. Playback by mpv and FFmpeg, interface by Avalonia, captions by whisper.cpp."); Note("Created by therealbrott (37%: idea, features, design, coding, testing). Code by Claude (63%).");
+        Head("About"); Note($"ToastiMedia {typeof(App).Assembly.GetName().Version?.ToString(3)}. Playback by mpv and FFmpeg, interface by Avalonia, captions by whisper.cpp."); Note("Created by therealbrott (37%: idea, features, design, coding, testing). Code by Claude (63%)."); Note("Copyright © 2026 therealbrott. Free software under GPL v3, with no warranty. You can share and change it if you keep the credit and the source code open. Please don't sell it.");
+        Buttons("License", "The full rules, and the software ToastiMedia is built on.", Ui.Btn("Open", () => MainWindow.OpenPage("https://github.com/therealbrott/ToastiMedia/blob/main/NOTICE.md")));
     }
 
     /// <summary>Things a settings file from someone else must not decide, and that say something about this PC.</summary>

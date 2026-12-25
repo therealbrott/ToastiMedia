@@ -1,6 +1,20 @@
+# ToastiMedia
+
+Copyright © 2026 therealbrott
+
+ToastiMedia is free software: you can use it, share it and change it, at home or at work, under version 3 of the GNU General Public License (see LICENSE). It comes with no warranty.
+
+**Credit is required.** As an additional term under section 7(b) of that license, every copy or changed version you share must keep this notice and the following credit, both in its files and on its About page if it has one:
+
+> Based on ToastiMedia by therealbrott, https://github.com/therealbrott/ToastiMedia
+
+**A request, not a rule:** ToastiMedia is free. Please don't sell it.
+
+These lines cover ToastiMedia's own work. The software below belongs to its own authors and keeps its own licenses.
+
 # Third-party software
 
-ToastiMedia is free software under the GNU General Public License v3 (see LICENSE). It includes:
+ToastiMedia includes:
 
 | Component | Licence | Source |
 |---|---|---|

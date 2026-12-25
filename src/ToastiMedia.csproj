@@ -11,14 +11,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>ToastiMedia</AssemblyName>
     <RootNamespace>ToastiMedia</RootNamespace>
-    <Version Condition="'$(TestVersion)' == ''">1.2.7</Version>
+    <Version Condition="'$(TestVersion)' == ''">1.2.8</Version>
     <Version Condition="'$(TestVersion)' != ''">$(TestVersion)</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationIcon>Assets\toast.ico</ApplicationIcon>
     <DebugType>none</DebugType>
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
-    <Company>ToastiMedia</Company><Authors>ToastiMedia</Authors>
+    <Company>ToastiMedia</Company><Authors>ToastiMedia</Authors><Copyright>Copyright © 2026 therealbrott. GPL v3</Copyright>
     <TieredPGO>true</TieredPGO>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

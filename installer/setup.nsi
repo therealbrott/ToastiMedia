@@ -23,7 +23,7 @@ VIAddVersionKey ProductVersion "${VERSION}"
 VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey FileDescription "ToastiMedia Setup"
 VIAddVersionKey CompanyName "ToastiMedia"
-VIAddVersionKey LegalCopyright "GPL v3"
+VIAddVersionKey LegalCopyright "Copyright 2026 therealbrott. GPL v3"
 
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ToastiMedia"
 !define MUI_ICON "${ROOT}\src\Assets\toast.ico"

@@ -69,4 +69,12 @@ Shares are a rough estimate of the whole project, not a count of lines.
 
 Found a hole? Open an issue titled "Security" without the details, and a private way to send them will follow.
 
-Licensed under GPL v3. See NOTICE.md for the software it's built on.
+## License
+
+Copyright © 2026 therealbrott. Licensed under [GPL v3](LICENSE), with required credit.
+
+- **You can** use it for anything, at home or at work, and share or change it.
+- **If you share it or your own version,** share the source code under the same license, and keep the credit written in [NOTICE.md](NOTICE.md).
+- **Please don't sell it.** ToastiMedia is free. This is a request, not a rule.
+
+NOTICE.md also lists the software it's built on.

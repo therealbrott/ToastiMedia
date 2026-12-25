@@ -1,3 +1,8 @@
+## 1.2.8
+
+**Changed**
+- ToastiMedia now carries its copyright notice, and anyone who shares it or their own version must keep the credit. It's still free and open source under GPL v3. See Settings > Advanced > App and data
+
 ## 1.2.7
 
 **Fixed**
