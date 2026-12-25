@@ -422,7 +422,8 @@ public sealed partial class MainWindow
         bool pic = S.Thumbnails && !_mini && P.HasVideo && List.Current is { IsLocal: true };
         _hoverImg.IsVisible = pic;
         var ch = _seek.Chapters.LastOrDefault(c => c.Time <= x); _hoverText.Text = Ui.Time(x) + (ch != null && _seek.Chapters.Count > 1 ? "  " + ch.Title : "");
-        _hover.IsVisible = true; _hover.Measure(Size.Infinity);
+        // The measured size includes the margin, so the last position has to be cleared first.
+        _hover.IsVisible = true; _hover.Margin = default; _hover.Measure(Size.Infinity);
         var o = _seek.TranslatePoint(new(x / P.Duration * _seek.Bounds.Width, 0), _root) ?? default; double w = _hover.DesiredSize.Width;
         _hover.Margin = new(Math.Clamp(o.X - w / 2, 8, Math.Max(8, _root.Bounds.Width - w - 8)), 0, 0, _root.Bounds.Height - o.Y + 6);
         if (pic) _thumbs.Request(List.Current!.Path, x);

@@ -1,3 +1,8 @@
+## 1.2.5
+
+**Fixed**
+- The preview picture above the seek bar now sits right over your mouse
+
 ## 1.2.4
 
 **New**

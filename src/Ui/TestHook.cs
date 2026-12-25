@@ -41,6 +41,7 @@ public sealed partial class MainWindow
                     case "cap": o.Add("captured=" + _settings!.CaptureTest(a[1], a[2] == "1", a[3]) + " keys=" + string.Join(",", S.Keys.Select(k => k.Key + ":" + k.Value)) + " hot=" + string.Join(",", S.Hotkeys.Select(k => k.Key + ":" + k.Value))); break;
                     case "wheel": Wheel(null, new PointerWheelEventArgs(this, new Pointer(9, PointerType.Mouse, true), this, default, 0, default, Enum.Parse<KeyModifiers>(a[1]), new Avalonia.Vector(double.Parse(a[3]), double.Parse(a[2])))); break;
                     case "bread": o.Add($"style={S.SeekStyle} asked={S.BreadAsked} before={S.BeforeBread} card={_bread != null}"); break;
+                    case "hoverat": { UpdateLayout(); var q = Avalonia.VisualExtensions.TranslatePoint(_hover, new(_hover.Bounds.Width / 2, 0), _root)!.Value.X; var want = Avalonia.VisualExtensions.TranslatePoint(_seek, new(double.Parse(a[1]) * _seek.Bounds.Width, 0), _root)!.Value.X; o.Add($"{a[1]}: mouse {want:0} box centre {q:0} (width {_hover.Bounds.Width:0}, window {_root.Bounds.Width:0}) {_hoverText.Text}"); break; }
                     case "mouseon": BreadPop.Hover = a[1] == "1"; break;
                     case "light": o.Add($"light={S.Light} q={S.Quality} anim={S.Animations} thumbs={S.Thumbnails} pop={S.UpdatePopup} upd={S.Updates}"); break;
                     case "fake": Updater.Fake(Enum.Parse<Updater.State>(a[1]), a[2], a.Length > 3 ? a[3] : "", a.Length > 4 ? int.Parse(a[4]) : 0); break;
