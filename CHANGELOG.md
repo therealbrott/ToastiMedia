@@ -1,3 +1,8 @@
+## 1.2.6
+
+**Fixed**
+- The tray icon never showed up, so a hidden ToastiMedia was hard to get back or close. It's now by the clock, or behind the small arrow there. Click it to show the window, right-click for the menu and Quit
+
 ## 1.2.5
 
 **Fixed**

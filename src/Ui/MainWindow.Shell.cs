@@ -106,6 +106,8 @@ public sealed partial class MainWindow
             var menu = new NativeMenu { M("Show ToastiMedia", ShowWindow), new NativeMenuItemSeparator(), (_trayPlay = M("Play", () => Do("play"))), M("Next", () => Do("next")), M("Previous", () => Do("previous")), M("Mute or unmute", () => Do("mute")),
                 new NativeMenuItemSeparator(), M("Settings", () => { ShowWindow(); ShowSettings(); }), M("Check for updates", () => { ShowWindow(); ShowSettings("Updates"); _ = Updater.Check(S.Updates == "auto", true); }), M("Quit", Quit) };
             _tray = new TrayIcon { Icon = Icon, ToolTipText = "ToastiMedia", Menu = menu }; _tray.Clicked += (_, _) => { if (_hidden || WindowState == WindowState.Minimized) ShowWindow(); else HideToTray(); };
+            // Windows only shows it once it belongs to the app.
+            TrayIcon.SetIcons(Application.Current!, [_tray]);
         }
         if (_tray != null) _tray.IsVisible = on;
     }
