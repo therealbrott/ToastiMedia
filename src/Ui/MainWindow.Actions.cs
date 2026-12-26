@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         A("rotate", "Rotate video", "R", () => { S.Rotate = (S.Rotate + 90) % 360; Save(); });
         A("fit", "Fit, crop or stretch", "Z", () => { S.Fit = S.Fit == "fit" ? "crop" : S.Fit == "crop" ? "stretch" : "fit"; Save(); Toast(S.Fit switch { "crop" => "Crop to fill", "stretch" => "Stretch to fill", _ => "Fit whole picture" }); });
         A("open", "Open files", "Ctrl+O", async () => Open(await Pick("Open files", true, Media.Video.Concat(Media.Audio).Concat(Media.Lists).Append(".torrent"))));
-        A("openfolder", "Open folder", "Ctrl+Shift+O", async () => { var r = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Open folder", AllowMultiple = true }); Open(r.Select(x => x.TryGetLocalPath()).OfType<string>()); });
+        A("openfolder", "Open folder", "Ctrl+Shift+O", async () => { var r = await StorageProvider.OpenFolderPickerAsync(new() { Title = L.T("Open folder"), AllowMultiple = true }); Open(r.Select(x => x.TryGetLocalPath()).OfType<string>()); });
         A("openurl", "Open link", "Ctrl+U", OpenLink); A("paste", "Play copied link or files", "Ctrl+V", Paste);
         A("savelist", "Save playlist", "Ctrl+Shift+S", SaveList);
         A("playlist", "Show playlist", "Ctrl+P", () => { Fx.Show(_side, !Fx.IsShown(_side), "translateX(60px)", 260); LayWeb(); });
@@ -220,7 +220,7 @@ public sealed partial class MainWindow
         _recent.Children.Clear(); if (!S.RememberHistory) return;
         var h = History.Items.Where(x => Media.IsUrl(x.Path) || x.Path.StartsWith("web:") || x.Path.StartsWith("torrent:") || File.Exists(x.Path)).Take(4).ToList();
         if (h.Count > 0) { var t = Ui.Text("Recent", "muted"); t.Margin = new(12, 0, 0, 4); _recent.Children.Add(t); }
-        foreach (var x in h) _recent.Children.Add(Ui.Row(x.Title + (History.ResumeAt(x.Path) is > 0 and var p ? $"  ({Ui.Time(p)})" : ""), false, () => PlayFrom(x)));
+        foreach (var x in h) { var r = Ui.Row(x.Title + (History.ResumeAt(x.Path) is > 0 and var p ? $"  ({Ui.Time(p)})" : ""), false, () => PlayFrom(x)); ((TextBlock)r.Content!).Own(); _recent.Children.Add(r); }
         if (h.Count > 0) _recent.Children.Add(Ui.Row("See all history", false, () => Do("history")));
     }
 
@@ -282,7 +282,7 @@ public sealed partial class MainWindow
     public void CloseSheet() { Fx.Show(_sheet, false, "translateY(24px)", 180); LayWeb(); Focus(); }
 
     public async Task<List<string>> Pick(string title, bool many, IEnumerable<string> ext)
-    {
+    { title = L.T(title);
         var r = await StorageProvider.OpenFilePickerAsync(new() { Title = title, AllowMultiple = many, FileTypeFilter = [new(title) { Patterns = ext.Select(x => "*" + x).ToList() }, FilePickerFileTypes.All] });
         return r.Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
     }
@@ -317,7 +317,7 @@ public sealed partial class MainWindow
     async void SaveList()
     {
         if (List.Items.Count == 0) { Toast("The playlist is empty"); return; }
-        var f = await StorageProvider.SaveFilePickerAsync(new() { Title = "Save playlist", SuggestedFileName = "playlist.m3u8", DefaultExtension = "m3u8", FileTypeChoices = [new("M3U playlist") { Patterns = ["*.m3u8", "*.m3u"] }, new("XSPF playlist") { Patterns = ["*.xspf"] }] });
+        var f = await StorageProvider.SaveFilePickerAsync(new() { Title = L.T("Save playlist"), SuggestedFileName = "playlist.m3u8", DefaultExtension = "m3u8", FileTypeChoices = [new(L.T("M3U playlist")) { Patterns = ["*.m3u8", "*.m3u"] }, new(L.T("XSPF playlist")) { Patterns = ["*.xspf"] }] });
         if (f?.TryGetLocalPath() is not { } p) return;
         try { Media.WriteList(p, List.Items); Toast("Playlist saved"); } catch (Exception e) { Toast("Couldn't save: " + e.Message); }
     }

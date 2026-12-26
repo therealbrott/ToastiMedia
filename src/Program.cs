@@ -79,7 +79,7 @@ public class App : Application
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
     public override void OnFrameworkInitializationCompleted()
     {
-        Themes.Apply(Program.S);
+        L.Use(Program.S.Language); Themes.Apply(Program.S);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) { d.ShutdownMode = ShutdownMode.OnMainWindowClose; d.MainWindow = new MainWindow(Program.S); }
         base.OnFrameworkInitializationCompleted();
     }

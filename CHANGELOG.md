@@ -1,3 +1,8 @@
+## 1.3.0
+
+**Added**
+- Arabic. Choose it under Language on the Basics page of Settings. The whole app switches straight away and lays itself out right to left, including the menus, pop-ups and phone remote. Patch notes and Setup are still in English
+
 ## 1.2.8
 
 **Changed**

@@ -20,14 +20,14 @@ public sealed class NewsPanel : UserControl
     /// <summary>Shows the few marks the notes use: "## version", "**heading**" and "- point". Anything else is plain text.</summary>
     public static StackPanel Render(string notes)
     {
-        var o = new StackPanel { Spacing = 5 };
+        var o = new StackPanel { Spacing = 5, FlowDirection = Avalonia.Media.FlowDirection.LeftToRight };
         foreach (var raw in notes.Split('\n'))
         {
             var l = raw.Trim(); if (l == "") continue;
             if (l.StartsWith("## ")) { var t = Ui.Text("Version " + l[3..], "h2"); t.Margin = new(0, 16, 0, 2); o.Children.Add(t); }
-            else if (l.Length > 4 && l.StartsWith("**") && l.EndsWith("**")) o.Children.Add(new TextBlock { Text = l[2..^2], FontWeight = FontWeight.SemiBold, Margin = new(0, 6, 0, 0) });
-            else if (l.StartsWith("- ")) o.Children.Add(new Grid { ColumnDefinitions = new("16,*"), Children = { new TextBlock { Text = "•" }, new TextBlock { Text = l[2..], TextWrapping = TextWrapping.Wrap }.At(1) } });
-            else o.Children.Add(new TextBlock { Text = l, TextWrapping = TextWrapping.Wrap });
+            else if (l.Length > 4 && l.StartsWith("**") && l.EndsWith("**")) o.Children.Add(new TextBlock { Text = l[2..^2], FontWeight = FontWeight.SemiBold, Margin = new(0, 6, 0, 0) }.Own());
+            else if (l.StartsWith("- ")) o.Children.Add(new Grid { ColumnDefinitions = new("16,*"), Children = { new TextBlock { Text = "•" }, new TextBlock { Text = l[2..], TextWrapping = TextWrapping.Wrap }.Own().At(1) } });
+            else o.Children.Add(new TextBlock { Text = l, TextWrapping = TextWrapping.Wrap }.Own());
         }
         return o;
     }

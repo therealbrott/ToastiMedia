@@ -36,7 +36,7 @@ label{font-size:13px;color:var(--mu)}select{width:100%;min-height:46px;border:0;
 #list.open{transform:none;visibility:visible}
 #list header{align-items:center;color:var(--tx);font-size:18px;font-weight:600}#list header button{padding:0 18px;font-size:15px}
 #items{overflow:auto;flex:1;padding:0 12px 24px}
-#items button{display:block;width:100%;text-align:left;background:none;padding:12px;border-radius:12px;overflow-wrap:anywhere}
+#items button{display:block;width:100%;text-align:start;background:none;padding:12px;border-radius:12px;overflow-wrap:anywhere}
 #items button.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
 #pair{margin:auto;padding:24px;max-width:360px;text-align:center}
 #pin{width:100%;font-size:32px;letter-spacing:.3em;text-align:center;background:var(--sf);border:0;border-radius:14px;padding:14px;margin:18px 0 12px}
@@ -63,7 +63,12 @@ label{font-size:13px;color:var(--mu)}select{width:100%;min-height:46px;border:0;
 </main>
 <div id="list"><header><span>Playlist</span><button id="cl">Close</button></header><div id="items"></div></div>
 <script>
-const $=i=>document.getElementById(i);let tok='',S={},drag=0,volDrag=0,listKey='',ac;
+const $=i=>document.getElementById(i);
+/* The PC sends lang="ar" when ToastiMedia is in Arabic. Seek and play controls stay left to right. */
+const AR=document.documentElement.lang=='ar',D={'Link this phone':'ربط هذا الهاتف','Enter the 6-digit code shown in ToastiMedia under Settings, Phone remote.':'أدخل الرمز المكوّن من 6 أرقام الظاهر في ToastiMedia، في الإعدادات ثم التحكم بالهاتف.','Pairing code':'رمز الربط','Link phone':'ربط الهاتف','Connecting':'جارٍ الاتصال','Connected':'متصل','Reconnecting':'جارٍ إعادة الاتصال','Nothing playing':'لا شيء يعمل الآن','Add videos on your PC to start':'أضف فيديوهات على جهازك للبدء','Position':'الموضع','Previous':'السابق','Next':'التالي','Skip back':'رجوع','Skip forward':'تقديم','Play or pause':'تشغيل أو إيقاف مؤقت','Mute':'كتم الصوت','Volume':'الصوت','Subtitles':'الترجمة','Audio':'الصوت','Off':'إيقاف','Full screen':'ملء الشاشة','Shuffle':'عشوائي','Loop off':'بلا تكرار','Loop all':'تكرار الكل','Loop one':'تكرار الملف','Playlist':'القائمة','Close':'إغلاق','Wrong code':'الرمز غير صحيح','Too many tries. Wait a minute.':'محاولات كثيرة. انتظر دقيقة.','Could not reach the PC.':'تعذّر الوصول إلى الجهاز.'},T=s=>AR&&D[s]||s;
+if(AR){const w=document.createTreeWalker(document.body,4);for(let n;n=w.nextNode();)if(n.parentNode.tagName!='SCRIPT'){const k=n.data.trim();if(D[k])n.data=D[k]}
+document.querySelectorAll('[aria-label]').forEach(e=>e.setAttribute('aria-label',T(e.getAttribute('aria-label'))));document.querySelectorAll('#pair,#hd,#sub,.two,.four,#list').forEach(e=>e.dir='rtl');$('pin').dir='ltr';$('title').dir='auto'}
+let tok='',S={},drag=0,volDrag=0,listKey='',ac;
 try{tok=localStorage.getItem('tk')||''}catch{}
 if(location.hash.startsWith('#k=')){tok=location.hash.slice(3);try{localStorage.setItem('tk',tok)}catch{}history.replaceState(0,'','/')}
 const f=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
@@ -74,27 +79,27 @@ const fill=r=>{r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%');
 function slice(r){const t=S.theme&&S.theme.toast;r.classList.toggle('bread',!!t);if(!t)return;const x=(r.value-r.min)/(r.max-r.min),at=v=>{v=Math.min(1,v);let i=1;while(i<t.length-1&&v>t[i][0])i++;const a=t[i-1],b=t[i],f=Math.max(0,(v-a[0])/(b[0]-a[0]));return`rgb(${[1,2,3].map(n=>Math.round(a[n]+(b[n]-a[n])*f))})`};
 const d='M50 8C78 8 94 18 94 34 94 44 88 49 84 52V84Q84 92 76 92H24Q16 92 16 84V52C12 49 6 44 6 34 6 18 22 8 50 8Z';
 r.style.setProperty('--th',`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="${at(x+.3)}" stroke="${x>.95?'#FF7A2F':'#8A4E1E'}" stroke-width="6" d="${d}"/><path fill="${at(x)}" transform="translate(10 10.2) scale(.8)" d="${d}"/></svg>`)}")`)}
-function opts(el,l,off){const k=JSON.stringify(l);if(el.dataset.k===k||document.activeElement===el&&el.dataset.k)return;el.dataset.k=k;el.replaceChildren(...(off?[{id:'no',label:'Off',on:!l.some(x=>x.on)}]:[]).concat(l).map(t=>{const o=new Option(t.label,t.id);o.selected=t.on;return o}));el.disabled=!el.length}
+function opts(el,l,off){const k=JSON.stringify(l);if(el.dataset.k===k||document.activeElement===el&&el.dataset.k)return;el.dataset.k=k;el.replaceChildren(...(off?[{id:'no',label:T('Off'),on:!l.some(x=>x.on)}]:[]).concat(l).map(t=>{const o=new Option(t.label,t.id);o.selected=t.on;return o}));el.disabled=!el.length}
 function draw(){const r=document.documentElement.style,t=S.theme;r.setProperty('--bg',t.bg);r.setProperty('--sf',t.surface);r.setProperty('--tx',t.text);r.setProperty('--ac',t.accent);r.setProperty('--ht',t.heat);r.setProperty('--tk',t.track);r.setProperty('--on',t.on);
-$('name').textContent=S.name;$('title').textContent=S.title||'Nothing playing';$('sub').textContent=S.count?(S.index+1)+' of '+S.count:'Add videos on your PC to start';
+$('name').textContent=S.name;$('title').textContent=S.title||T('Nothing playing');$('sub').textContent=S.count?(S.index+1)+(AR?' من ':' of ')+S.count:T('Add videos on your PC to start');
 $('pi').setAttribute('d',S.paused||!S.title?'M7 4v16l13-8z':'M6 4h4v16H6zM14 4h4v16h-4z');
 if(!drag){$('seek').value=S.duration?S.time/S.duration*1000:0;$('t0').textContent=f(S.time)}fill($('seek'));$('t1').textContent=f(S.duration);
 if(!volDrag){$('vol').max=S.volumeMax;$('vol').value=S.volume}fill($('vol'));$('vi').style.opacity=S.mute?0:1;$('mute').style.opacity=S.mute?.55:1;
 opts($('sid'),S.subs,1);opts($('aid'),S.audio,0);
-$('fs').classList.toggle('on',S.fullscreen);$('sh').classList.toggle('on',S.shuffle);$('lp').classList.toggle('on',S.loop!='off');$('lp').textContent='Loop '+S.loop;
+$('fs').classList.toggle('on',S.fullscreen);$('sh').classList.toggle('on',S.shuffle);$('lp').classList.toggle('on',S.loop!='off');$('lp').textContent=T('Loop '+S.loop);
 const k=S.listVersion+':'+S.index;if(k!==listKey&&$('list').classList.contains('open'))load(k)}
 async function load(k){listKey=k;let L;try{L=await(await fetch('/api/v1/list',{headers:{'X-Token':tok}})).json()}catch{listKey='';return}
 $('items').replaceChildren(...L.items.map((t,i)=>{const n=i+L.from,b=document.createElement('button');b.textContent=t;b.className=n===S.index?'on':'';b.onclick=()=>{cmd('play',n);$('list').classList.remove('open')};return b}));$('items').querySelector('.on')?.scrollIntoView({block:'center'})}
 async function run(){for(;;){if(!tok){show(false);return}try{ac=new AbortController;const r=await fetch('/api/v1/events',{headers:{'X-Token':tok},signal:ac.signal});
 if(r.status==401){tok='';try{localStorage.removeItem('tk')}catch{}continue}
-show(true);$('conn').textContent='Connected';const rd=r.body.getReader(),d=new TextDecoder;let b='';for(;;){const{done,value}=await rd.read();if(done)break;b+=d.decode(value,{stream:true});let i;while((i=b.indexOf('\n\n'))>=0){S=JSON.parse(b.slice(6,i));b=b.slice(i+2);draw()}}}catch(e){}
-$('conn').textContent='Reconnecting';await new Promise(r=>setTimeout(r,1500))}}
+show(true);$('conn').textContent=T('Connected');const rd=r.body.getReader(),d=new TextDecoder;let b='';for(;;){const{done,value}=await rd.read();if(done)break;b+=d.decode(value,{stream:true});let i;while((i=b.indexOf('\n\n'))>=0){S=JSON.parse(b.slice(6,i));b=b.slice(i+2);draw()}}}catch(e){}
+$('conn').textContent=T('Reconnecting');await new Promise(r=>setTimeout(r,1500))}}
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{navigator.vibrate?.(8);cmd(b.dataset.c)});
 $('seek').oninput=e=>{drag=1;$('t0').textContent=f(e.target.value/1000*S.duration);fill(e.target)};$('seek').onchange=e=>{cmd('seek',e.target.value/1000*S.duration);setTimeout(()=>drag=0,700)};
 let vt=0;$('vol').oninput=e=>{volDrag=1;fill(e.target);const n=Date.now();if(n-vt>80){vt=n;cmd('volume',+e.target.value)}};$('vol').onchange=e=>{cmd('volume',+e.target.value);setTimeout(()=>volDrag=0,700)};
 $('sid').onchange=e=>{cmd('sid',e.target.value);e.target.blur()};$('aid').onchange=e=>{cmd('aid',e.target.value);e.target.blur()};
 $('ol').onclick=()=>{$('list').classList.add('open');load(S.listVersion+':'+S.index)};$('cl').onclick=()=>$('list').classList.remove('open');
-$('pf').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/v1/pair',{method:'POST',body:JSON.stringify({pin:$('pin').value})}).catch(()=>0);if(!r){$('msg').textContent='Could not reach the PC.';return}const j=await r.json();if(!r.ok){$('msg').textContent=j.error;$('pin').select();return}tok=j.token;try{localStorage.setItem('tk',tok)}catch{}run()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('conn').textContent!='Connected')ac?.abort()});
+$('pf').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/v1/pair',{method:'POST',body:JSON.stringify({pin:$('pin').value})}).catch(()=>0);if(!r){$('msg').textContent=T('Could not reach the PC.');return}const j=await r.json();if(!r.ok){$('msg').textContent=T(j.error);$('pin').select();return}tok=j.token;try{localStorage.setItem('tk',tok)}catch{}run()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('conn').textContent!=T('Connected'))ac?.abort()});
 run();
 </script></body></html>

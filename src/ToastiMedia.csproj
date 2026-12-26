@@ -11,7 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>ToastiMedia</AssemblyName>
     <RootNamespace>ToastiMedia</RootNamespace>
-    <Version Condition="'$(TestVersion)' == ''">1.2.8</Version>
+    <Version Condition="'$(TestVersion)' == ''">1.3.0</Version>
     <Version Condition="'$(TestVersion)' != ''">$(TestVersion)</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -41,6 +41,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Ui\*.axaml" />
     <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="changelog.md" />
+    <EmbeddedResource Include="Assets\ar.txt" LogicalName="ar.txt" />
     <EmbeddedResource Include="Assets\remote.html" LogicalName="remote.html" />
     <EmbeddedResource Include="Assets\toast.ico" LogicalName="toast.ico" />
     <None Include="..\native\models\*.bin" Link="models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

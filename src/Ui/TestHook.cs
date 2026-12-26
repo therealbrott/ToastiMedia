@@ -86,6 +86,11 @@ public sealed partial class MainWindow
                     case "upd": o.Add($"{Updater.Now} {Updater.Latest} {Updater.Percent}% {Updater.Detail} btn={_updBtn.IsVisible}:{_updBtn.Content}"); break;
                     case "check": _ = Updater.Check(true); break;
                     case "updnow": UpdateNow(); break;
+                    case "drop": ((Avalonia.Controls.Button)typeof(MainWindow).GetField(a[1], System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(this)!).Flyout!.ShowAt(this); break;
+                    case "dropshot": { var fl = (Avalonia.Controls.Flyout)((Avalonia.Controls.Button)typeof(MainWindow).GetField(a[1], System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(this)!).Flyout!; var fc = (Avalonia.Controls.Control)fl.Content!; var bm = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(300, 440)); bm.Render(fc); bm.Save(a[2], new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); break; }
+                    case "miss": lock (L.Missing) { o.AddRange(L.Missing.Order()); L.Missing.Clear(); } break;
+                    case "lang": S.Language = a[1]; Save(); SetLanguage(); break;
+                    case "tr": o.Add(L.T(a[1].Replace("\\n", "\n"))); break;
                     case "pin": o.Add(_remote?.Pin ?? ""); break;
                 }
             }

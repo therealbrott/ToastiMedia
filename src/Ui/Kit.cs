@@ -84,7 +84,7 @@ public static class Ui
     public static Button Icon(string icon, string tip, Action click, double size = 20)
     {
         var b = new Button { Content = Icons.Of(icon, size), Focusable = false }.Cls("icon");
-        ToolTip.SetTip(b, tip); Avalonia.Automation.AutomationProperties.SetName(b, tip);
+        ToolTip.SetTip(b, tip); Avalonia.Automation.AutomationProperties.SetName(b, L.T(tip));
         ToolTip.SetPlacement(b, PlacementMode.Top);
         b.Click += (_, _) => click();
         return b;
@@ -126,6 +126,8 @@ public static class Ui
 /// <summary>The app mark: a slice of toast with a play button burnt into it.</summary>
 public sealed class ToastMark : Control
 {
+    public ToastMark() => this.Ltr();
+
     public override void Render(DrawingContext c)
     {
         double k = Math.Min(Bounds.Width, Bounds.Height) / 100;

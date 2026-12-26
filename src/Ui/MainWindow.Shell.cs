@@ -97,12 +97,19 @@ public sealed partial class MainWindow
 
     public void Quit() { _quit = true; Close(); }
 
+    /// <summary>Switches the interface to the chosen language straight away.</summary>
+    public void SetLanguage()
+    {
+        L.Use(S.Language); L.Refresh(this); if (_pop != null) L.Refresh(_pop); ApplyLook();
+        if (_tray != null) { _tray.Dispose(); _tray = null; UpdateTray(); }
+    }
+
     void UpdateTray()
     {
         bool on = _hidden || S.TrayIcon || S.MinToTray || S.CloseToTray;
         if (on && _tray == null)
         {
-            NativeMenuItem M(string t, Action a) { var i = new NativeMenuItem(t); i.Click += (_, _) => a(); return i; }
+            NativeMenuItem M(string t, Action a) { var i = new NativeMenuItem(L.T(t)); i.Click += (_, _) => a(); return i; }
             var menu = new NativeMenu { M("Show ToastiMedia", ShowWindow), new NativeMenuItemSeparator(), (_trayPlay = M("Play", () => Do("play"))), M("Next", () => Do("next")), M("Previous", () => Do("previous")), M("Mute or unmute", () => Do("mute")),
                 new NativeMenuItemSeparator(), M("Settings", () => { ShowWindow(); ShowSettings(); }), M("Check for updates", () => { ShowWindow(); ShowSettings("Updates"); _ = Updater.Check(S.Updates == "auto", true); }), M("Quit", Quit) };
             _tray = new TrayIcon { Icon = Icon, ToolTipText = "ToastiMedia", Menu = menu }; _tray.Clicked += (_, _) => { if (_hidden || WindowState == WindowState.Minimized) ShowWindow(); else HideToTray(); };
@@ -120,7 +127,7 @@ public sealed partial class MainWindow
         var t = P.Idle ? null : List.Current?.Title ?? "ToastiMedia";
         try { if (_keys != null) { _keys.Show(t == null ? null : Now(t)); ShowPicture(t == null); } } catch { _keys?.Dispose(); _keys = null; }
         if (_tray == null) return; var tip = t ?? "ToastiMedia"; if (tip.Length > 60) tip = tip[..60]; if (_tray.ToolTipText != tip) _tray.ToolTipText = tip;
-        var h = P.Idle || P.Paused ? "Play" : "Pause"; if (_trayPlay!.Header != h) _trayPlay.Header = h;
+        var h = L.T(P.Idle || P.Paused ? "Play" : "Pause"); if (_trayPlay!.Header != h) _trayPlay.Header = h;
     }
 
     // Windows' media controls

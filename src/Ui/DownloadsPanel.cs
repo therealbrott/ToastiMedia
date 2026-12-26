@@ -85,7 +85,7 @@ public sealed class DownloadsPanel : UserControl
 
     Control FileRow(TorrentManager m, ITorrentManagerFile f)
     {
-        var t = new TextBlock { Text = f.Path, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }; ToolTip.SetTip(t, f.Path); var info = Ui.Text("", "hint", "num"); info.Margin = new(12, 0);
+        var t = new TextBlock { Text = f.Path, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }.Own(); ToolTip.SetTip(t, f.Path); var info = Ui.Text("", "hint", "num"); info.Margin = new(12, 0);
         var get = Ui.Btn("Download", () => Try(async () => { if (_w.Tor.Done(m, f)) Show(f.DownloadCompleteFullPath); else await _w.Tor.Want(m, f, !Torrents.Wanted(f)); })); get.MinWidth = 118; get.HorizontalContentAlignment = HorizontalAlignment.Center;
         var btns = Ui.Line(6); if (Media.IsMedia(f.Path)) btns.Children.Add(Ui.Btn("Play", () => _w.PlayTorrent(m, f), true)); btns.Children.Add(get);
         _live.Add(() => { bool d = _w.Tor.Done(m, f), w = Torrents.Wanted(f); info.Text = Size(f.Length) + (d ? "  done" : w ? $"  {f.BitField.PercentComplete:0}%" : ""); get.Content = d ? "Show in folder" : w ? "Cancel" : "Download"; });

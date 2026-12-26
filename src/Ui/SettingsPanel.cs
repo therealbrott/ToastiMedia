@@ -74,8 +74,8 @@ public sealed class SettingsPanel : UserControl
     {
         var l = Ui.Stack(1, new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }); if (hint != null) l.Children.Add(Ui.Text(hint, "hint"));
         l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new(0, 0, 20, 0); c.VerticalAlignment = VerticalAlignment.Center;
-        Avalonia.Automation.AutomationProperties.SetName(c, label);
-        _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), MinHeight = 46, Tag = label + " " + hint, Children = { l, c.At(1) } });
+        Avalonia.Automation.AutomationProperties.SetName(c, L.T(label));
+        _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), MinHeight = 46, Tag = label + " " + hint + " " + L.T(label) + " " + L.T(hint ?? ""), Children = { l, c.At(1) } });
     }
 
     void Toggle(string label, string? hint, Func<bool> get, Action<bool> set, bool look = false, Action? after = null)
@@ -86,7 +86,7 @@ public sealed class SettingsPanel : UserControl
 
     void Range(string label, string? hint, double min, double max, double step, Func<double> get, Action<double> set, string fmt = "0", bool look = false)
     {
-        var v = Ui.Text(get().ToString(fmt), "num"); v.Width = 58; v.TextAlignment = TextAlignment.Right;
+        var v = Ui.Text(get().ToString(fmt), "num").Ltr(); v.Width = 58; v.TextAlignment = TextAlignment.Right;
         var s = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, Width = 200, Value = get() };
         Avalonia.Automation.AutomationProperties.SetName(s, label);
         s.ValueChanged += (_, e) => { set(Math.Round(e.NewValue, 3)); v.Text = get().ToString(fmt); _w.Save(look); };
@@ -138,13 +138,16 @@ public sealed class SettingsPanel : UserControl
     /// <summary>The few settings most people want. Every one of them is also in its own section under Advanced.</summary>
     void Basics()
     {
-        var names = Themes.All.Select(t => (t.Name, t.Name)).ToArray();
+        Language(); var names = Themes.All.Select(t => (t.Name, t.Name)).ToArray();
         Choice("Theme", null, names, () => S.Theme, v => { S.Theme = v; S.MatchWindows = false; S.CustomAccent = S.CustomBg = S.CustomSurface = S.CustomText = null; }, true); Sizes(); LightMode();
         Toggle("Resume where I left off", null, () => S.Resume, v => S.Resume = v); Toggle("Play the next file automatically", null, () => S.AutoNext, v => S.AutoNext = v);
         Toggle("Show subtitles", null, () => S.SubsOn, v => S.SubsOn = v); Range("Subtitle size", null, 12, 120, 1, () => S.SubSize, v => S.SubSize = v);
         UpdateToggles();
         Buttons("Everything else", "Colours, picture, sound, shortcuts, phone remote, downloads, browser and more.", Ui.Btn("Advanced", Advanced));
     }
+
+    // Both names are always shown, so it can be found by someone who can't read the other language.
+    void Language() => Choice("Language  ·  اللغة", null, O("en", "\u200EEnglish", "ar", "العربية"), () => S.Language, v => S.Language = v, false, () => Dispatcher.UIThread.Post(() => { _w.SetLanguage(); Build(); }));
 
     void Sizes() => Choice("Interface size", null, [(.85, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger"), (1.5, "Largest")], () => S.UiScale, v => S.UiScale = v, true);
     void LightMode() => Toggle("Light mode", "Easiest on the PC. Off adds animations, preview pictures and a sharper picture.", () => S.Light, v => { if (v) S.MakeLight(); else S.MakeNormal(); }, true, () => Build());
@@ -158,7 +161,7 @@ public sealed class SettingsPanel : UserControl
 
     void Look()
     {
-        Head("Theme");
+        Language(); Head("Theme");
         var wrap = new WrapPanel { Margin = new(0, 4, 0, 8) };
         foreach (var t in Themes.All)
         {
@@ -235,7 +238,7 @@ public sealed class SettingsPanel : UserControl
         Head("Equalizer"); Toggle("Use equalizer", null, () => S.EqOn, v => S.EqOn = v);
         var presets = new (string, double[])[] { ("Flat", new double[10]), ("Bass", [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]), ("Voices", [-4, -3, -1, 1, 3, 4, 4, 2, 0, -1]), ("Bright", [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]), ("Night", [-6, -4, -2, 0, 2, 3, 2, 0, -2, -4]) };
         Buttons("Preset", null, presets.Select(p => Ui.Btn(p.Item1, () => { S.Eq = p.Item2.ToArray(); S.EqOn = true; _w.Save(); Build(); })).ToArray());
-        var g = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = "Equalizer bands" };
+        var g = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = "Equalizer bands " + L.T("Equalizer bands"), HorizontalAlignment = HorizontalAlignment.Left }.Ltr();
         for (int i = 0; i < 10; i++)
         {
             int k = i; var hz = Player.EqBands[i]; string n = hz >= 1000 ? hz / 1000 + "k" : hz.ToString(); var s = new Slider { Orientation = Orientation.Vertical, Minimum = -12, Maximum = 12, Height = 150, Value = S.Eq[i], HorizontalAlignment = HorizontalAlignment.Center }; Avalonia.Automation.AutomationProperties.SetName(s, n + " hertz");
@@ -317,8 +320,8 @@ public sealed class SettingsPanel : UserControl
         if (_w.Remote?.Error is { } err) Note(err);
         else if (_w.Remote is { Running: true } r)
         {
-            var url = _w.RemoteUrl; var qr = new QrView(url + "#k=" + S.RemoteToken) { Width = 190, Height = 190 };
-            var pin = Ui.Text(r.Pin[..3] + " " + r.Pin[3..], "h1", "num"); var link = new SelectableTextBlock { Text = url, FontSize = 16 };
+            var url = _w.RemoteUrl; var qr = new QrView(url + "#k=" + S.RemoteToken) { Width = 190, Height = 190 }.Ltr();
+            var pin = Ui.Text(r.Pin[..3] + " " + r.Pin[3..], "h1", "num").Ltr(); var link = new SelectableTextBlock { Text = url, FontSize = 16 }.Ltr(); if (L.Arabic) link.HorizontalAlignment = pin.HorizontalAlignment = HorizontalAlignment.Left;
             var txt = Ui.Stack(6, Ui.Text("Scan with your phone's camera", "h2"), Ui.Text("Or type this address into the phone's browser:", "hint"), link, Ui.Text("and enter this code:", "hint"), pin, Ui.Text(r.Clients == 0 ? "No phone connected" : r.Clients == 1 ? "1 phone connected" : r.Clients + " phones connected", "hint")); txt.VerticalAlignment = VerticalAlignment.Center;
             _page.Children.Add(new Border { Padding = new(18), Margin = new(0, 8), HorizontalAlignment = HorizontalAlignment.Left, Child = Ui.Line(22, new Border { Background = Brushes.White, CornerRadius = new(8), Padding = new(10), Child = qr }, txt) }.Res(Border.BackgroundProperty, "TRaise").Res(Border.CornerRadiusProperty, "TRadius"));
             Note("If Windows asks about network access, allow private networks. Use this only on Wi-Fi you trust, because the connection is not encrypted.");

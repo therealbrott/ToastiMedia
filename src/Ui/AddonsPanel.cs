@@ -68,7 +68,7 @@ public sealed class AddonsPanel : UserControl
     {
         var img = new Image { Stretch = Stretch.UniformToFill, Opacity = 0 }; var box = new Border { Width = 140, Height = 206, ClipToBounds = true, Child = img }.Res(Border.BackgroundProperty, "TRaise").Res(Border.CornerRadiusProperty, "TRadiusS");
         if (m.Poster != null) _ = Pic(img, m.Poster, 280, ct);
-        var b = new Button { Width = 152, Margin = new(0, 0, 8, 10), Content = Ui.Stack(3, box, new TextBlock { Text = m.Name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis }, Ui.Text(m.Year ?? "", "hint")) }.Cls("card");
+        var b = new Button { Width = 152, Margin = new(0, 0, 8, 10), Content = Ui.Stack(3, box, new TextBlock { Text = m.Name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis }.Own(), Ui.Text(m.Year ?? "", "hint")) }.Cls("card");
         Avalonia.Automation.AutomationProperties.SetName(b, m.Name); b.Click += (_, _) => _ = Detail(m); return b;
     }
 
@@ -84,7 +84,7 @@ public sealed class AddonsPanel : UserControl
     {
         var ct = new CancellationTokenSource().Token; var back = Ui.Icon(Icons.ArrowL, "Back", () => _body.Content = _browse); var page = Ui.Stack(10); page.Margin = new(24, 0, 24, 30);
         var poster = new Image { Width = 170, Height = 250, Stretch = Stretch.UniformToFill }; if (card.Poster != null) _ = Pic(poster, card.Poster, 340, ct);
-        var name = new TextBlock { Text = card.Name, TextWrapping = TextWrapping.Wrap }.Cls("h1"); var info = Ui.Text("", "muted"); var desc = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left, LineHeight = 21, MaxLines = 8, TextTrimming = TextTrimming.WordEllipsis };
+        var name = new TextBlock { Text = card.Name, TextWrapping = TextWrapping.Wrap }.Cls("h1").Own(); var info = Ui.Text("", "muted"); var desc = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left, LineHeight = 21, MaxLines = 8, TextTrimming = TextTrimming.WordEllipsis }.Own();
         var head = new Grid { ColumnDefinitions = new("Auto,*"), Children = { new Border { Child = poster, ClipToBounds = true, Margin = new(0, 0, 22, 0), VerticalAlignment = VerticalAlignment.Top, IsVisible = card.Poster != null }.Res(Border.CornerRadiusProperty, "TRadius"), Ui.Stack(8, name, info, desc).At(1) } };
         var below = Ui.Stack(4); page.Children.AddRange([back, head, below]); _body.Content = new ScrollViewer { Content = page };
         var m = await Stremio.Meta(_addons, card, ct); name.Text = m.Card.Name; info.Text = m.Info ?? ""; desc.Text = m.Description ?? "";

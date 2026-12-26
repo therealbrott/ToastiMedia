@@ -29,7 +29,7 @@ public sealed class HistoryPanel : UserControl
             var m = Media.Item(h.Path, h.Title); var at = History.ResumeAt(h.Path);
             var row = Ui.Row("", false, () => { _w.CloseSheet(); _w.PlayFrom(h); });
             var info = Ui.Text((at > 0 ? Ui.Time(at) + " of " : "") + Ui.Time(h.Dur), "hint", "num"); info.Margin = new(16, 0, 0, 0);
-            row.Content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { Ui.Stack(1, new TextBlock { Text = h.Title, TextTrimming = TextTrimming.CharacterEllipsis }, Ui.Text(m.Folder, "hint")), info.At(1) } }; row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            row.Content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { Ui.Stack(1, new TextBlock { Text = h.Title, TextTrimming = TextTrimming.CharacterEllipsis }.Own(), Ui.Text(m.Folder, "hint").Own()), info.At(1) } }; row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             var del = Ui.Icon(Icons.Close, "Remove from history", () => { History.Remove(h.Path); Fill(); }, 11);
             _list.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { row, del.At(1) } });
         }

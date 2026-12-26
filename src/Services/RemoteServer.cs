@@ -152,9 +152,10 @@ public sealed class RemoteServer(Func<string> state, Func<string> list, Func<str
     static string? _page;
     static string Page()
     {
-        if (_page != null) return _page;
+        if (_page != null) return Say(_page);
         using var r = new StreamReader(typeof(RemoteServer).Assembly.GetManifestResourceStream("remote.html")!);
-        return _page = r.ReadToEnd();
+        return Say(_page = r.ReadToEnd());
+        static string Say(string p) => L.Arabic ? p.Replace("<html lang=\"en\">", "<html lang=\"ar\">") : p;
     }
 
     static async Task Send(Stream s, int code, string type, string body)

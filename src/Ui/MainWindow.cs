@@ -136,15 +136,15 @@ public sealed partial class MainWindow : Window
         _scaler = new LayoutTransformControl { Child = _root }; _shell = new Panel { Children = { _scaler } }; Content = _shell;
         Fx.On = false; Fx.Show(_side, false, "translateX(60px)"); Fx.Show(_sheet, false, "translateY(24px)"); Fx.Show(_top, true, "translateY(-24px)"); Fx.Show(_bar, true, "translateY(40px)"); Fx.Show(_idle, true);
 
-        Wire(); BuildActions(); ApplyLook(); FillRecent();
+        _title.Own(); Wire(); BuildActions(); ApplyLook(); FillRecent();
         List.Items.CollectionChanged += (_, _) => { _listVersion++; UpdateCount(); };
         UpdateCount(); Place();
     }
 
     Control ItemView(MediaItem m)
     {
-        var t = new TextBlock { Text = m.Title, TextTrimming = TextTrimming.CharacterEllipsis };
-        var f = new TextBlock { Text = m.Folder, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }.Cls("muted");
+        var t = new TextBlock { Text = m.Title, TextTrimming = TextTrimming.CharacterEllipsis }.Own();
+        var f = new TextBlock { Text = m.Folder, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }.Cls("muted").Own();
         var dot = new Border { Width = 3, CornerRadius = new(2), Margin = new(0, 2, 10, 2), IsVisible = m.Playing }.Res(Border.BackgroundProperty, "TAccent");
         m.PropertyChanged += (_, _) => Dispatcher.UIThread.Post(() => { dot.IsVisible = m.Playing; t.FontWeight = m.Playing ? FontWeight.SemiBold : FontWeight.Normal; });
         t.FontWeight = m.Playing ? FontWeight.SemiBold : FontWeight.Normal;
@@ -156,7 +156,7 @@ public sealed partial class MainWindow : Window
     void Drop(Button b, Func<Flyout, Control> build)
     {
         var f = new Flyout { Placement = PlacementMode.Top };
-        f.Opening += (_, _) => f.Content = new ScrollViewer { Content = build(f), MaxHeight = 430, Width = 290 };
+        f.Opening += (_, _) => f.Content = new ScrollViewer { Content = build(f), MaxHeight = 430, Width = 290, FlowDirection = L.Flow };
         b.Flyout = f;
     }
 
@@ -164,7 +164,7 @@ public sealed partial class MainWindow : Window
 
     Control Nudge(string label, Func<string> val, Action<int> go)
     {
-        var v = Ui.Text(val(), "num"); v.Width = 64; v.TextAlignment = TextAlignment.Center;
+        var v = Ui.Text(val(), "num").Ltr(); v.Width = 64; v.TextAlignment = TextAlignment.Center;
         Button B(string t, int d) { var b = Ui.Btn(t, () => { go(d); v.Text = val(); }); b.Padding = new(11, 4); return b; }
         var l = Ui.Text(label); l.Margin = new(12, 0, 0, 0);
         return new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(0, 4, 4, 4), Children = { l, Ui.Line(2, B("−", -1), v, B("+", 1)).At(1) } };
@@ -238,6 +238,8 @@ public sealed partial class MainWindow : Window
 
     public void ApplyLook()
     {
+        // Seek and play controls stay left to right in every language, as on other players.
+        _sheetBox.FlowDirection = _side.FlowDirection = _idle.FlowDirection = _toasts.FlowDirection = _items.ContextMenu!.FlowDirection = L.Flow;
         Fx.On = S.Animations; Fx.Speed = S.AnimSpeed; Classes.Set("anim", S.Animations);
         bool fl = S.BarLayout == "floating";
         _bar.Margin = fl ? new(20, 0, 20, 18) : default; _bar.MaxWidth = fl ? 940 : double.PositiveInfinity;

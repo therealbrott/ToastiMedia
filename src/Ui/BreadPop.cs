@@ -36,7 +36,7 @@ public sealed class BreadPop : Window
     /// <summary>Counts down (which toasts the bread) or simply waits, then runs <paramref name="done"/>.</summary>
     public void Set(string head, string text, double seconds, bool count, Action? done, params (string Text, Action Run)[] buttons)
     {
-        _head.Text = head; _text.Text = _say = text; _held = false; (_left, _total, Counting, _done) = (seconds, seconds, count, done); _count.IsVisible = count; _count.Text = count ? Math.Ceiling(seconds).ToString("0") : ""; _slice.Heat = count ? .12 : .3; _slice.InvalidateVisual();
+        _bread.FlowDirection = L.Flow; _head.Text = head; _text.Text = _say = text; _held = false; (_left, _total, Counting, _done) = (seconds, seconds, count, done); _count.IsVisible = count; _count.Text = count ? Math.Ceiling(seconds).ToString("0") : ""; _slice.Heat = count ? .12 : .3; _slice.InvalidateVisual();
         _buttons.Children.Clear(); _buttons.IsVisible = buttons.Length > 0;
         foreach (var (t, run) in buttons)
         {

@@ -73,6 +73,7 @@ public sealed class Settings
     public bool SubLift { get; set; } = true;
 
     // Look
+    public string Language { get; set; } = "en";         // en | ar
     public string Theme { get; set; } = "Burnt toast";
     public bool MatchWindows { get; set; }
     public string LightTheme { get; set; } = "Butter";
